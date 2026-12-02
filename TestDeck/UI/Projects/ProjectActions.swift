@@ -1,3 +1,4 @@
+import DeckDesign
 import SwiftUI
 import TestDeckKit
 
@@ -88,6 +89,11 @@ struct ProjectContextMenu: View {
     @Binding var removing: Project?
     @Environment(AppState.self) private var appState
 
+    private func setColor(_ hex: String?) {
+        guard let id = project.id else { return }
+        appState.perform { try $0.setColor(id, hex) }
+    }
+
     var body: some View {
         Button("Show in Finder") { ExternalApps.revealInFinder(project.url) }
         if let terminal = ExternalApps.preferredTerminal {
@@ -113,6 +119,19 @@ struct ProjectContextMenu: View {
             Button("New Group…") { nameEdit = .newGroup(moving: project) }
         }
         Button("Rename…") { nameEdit = .renameProject(project) }
+        Menu("Color") {
+            ForEach(ProjectAvatar.presets, id: \.hex) { preset in
+                Button {
+                    setColor(preset.hex)
+                } label: {
+                    Label { Text(preset.name) } icon: { Image(nsImage: ProjectAvatar.swatch(preset.hex)) }
+                }
+                .disabled(project.colorHex?.uppercased() == preset.hex)
+            }
+            Divider()
+            Button("Automatic") { setColor(nil) }
+                .disabled(project.colorHex == nil)
+        }
         Divider()
         Button("Remove from TestDeck…", role: .destructive) { removing = project }
     }

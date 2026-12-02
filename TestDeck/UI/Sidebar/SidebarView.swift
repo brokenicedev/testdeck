@@ -98,19 +98,19 @@ struct SidebarView: View {
     }
 }
 
-/// Sidebar row: folder icon (project color), name, abbreviated path; a warning when the
-/// folder no longer exists.
+/// Sidebar row: avatar in the project's color (as in Snowflake Desktop), name, abbreviated
+/// path; a warning when the folder no longer exists.
 struct ProjectRow: View {
     @Environment(AppState.self) private var appState
     let project: Project
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: project.folderExists ? "folder.fill" : "questionmark.folder")
-                .foregroundStyle(project.colorHex.map { Color(hex: $0) } ?? DeckStyle.accent)
-                .frame(width: 18)
+            ProjectAvatar(name: project.name, colorHex: project.colorHex, seed: project.path, size: 26)
+                .opacity(project.folderExists ? 1 : 0.45)
             VStack(alignment: .leading, spacing: 1) {
                 Text(project.name)
+                    .fontWeight(.medium)
                     .lineLimit(1)
                 Text((project.path as NSString).abbreviatingWithTildeInPath)
                     .font(.caption)
@@ -133,7 +133,7 @@ struct ProjectRow: View {
                     .help("Folder not found")
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 3)
         .accessibilityElement(children: .combine)
     }
 }

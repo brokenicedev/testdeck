@@ -40,6 +40,7 @@ struct ProjectDetailView: View {
     @State private var nameEdit: NameEditTarget?
     @State private var removing: Project?
     @State private var git: GitState = .loading
+    @State private var editingColor = false
     @State private var showWizard = false
 
     private var session: ProjectSession { appState.session(for: project) }
@@ -202,7 +203,22 @@ struct ProjectDetailView: View {
     /// `compact`: name, badges and rescan only (Tests page, where the tree needs the room).
     private func header(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: DeckMetrics.spacingS) {
-            HStack(alignment: .firstTextBaseline, spacing: DeckMetrics.spacingS) {
+            HStack(alignment: .center, spacing: DeckMetrics.spacingS) {
+                Button { editingColor = true } label: {
+                    ProjectAvatar(name: project.name, colorHex: project.colorHex, seed: project.path, size: compact ? 30 : 38)
+                }
+                .buttonStyle(.plain)
+                .help("Change the project name and color")
+                .popover(isPresented: $editingColor, arrowEdge: .bottom) {
+                    ProjectAvatarColorPicker(name: project.name, seed: project.path, colorHex: project.colorHex,
+                                             onRename: { name in
+                                                 guard let id = project.id else { return }
+                                                 appState.perform { try $0.renameProject(id, to: name) }
+                                             }) { hex in
+                        guard let id = project.id else { return }
+                        appState.perform { try $0.setColor(id, hex) }
+                    }
+                }
                 Text(project.name)
                     .font(.largeTitle.bold())
                     .lineLimit(1)

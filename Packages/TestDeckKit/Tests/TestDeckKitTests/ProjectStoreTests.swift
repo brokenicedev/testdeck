@@ -89,6 +89,16 @@ final class TempDir {
         #expect(throws: ProjectStoreError.emptyName) { try store.renameProject(id, to: "   ") }
     }
 
+    @Test func avatarColor() throws {
+        let id = try #require(try store.addProject(at: dir.folder("app")).id)
+        try store.setColor(id, " #14b8a6 ")
+        #expect(try store.library().project(id: id)?.colorHex == "14B8A6")
+        try store.setColor(id, nil)
+        #expect(try store.library().project(id: id)?.colorHex == nil)
+        try store.setColor(id, "")
+        #expect(try store.library().project(id: id)?.colorHex == nil)
+    }
+
     @Test func groupsAndDeletingAGroupUngroupsItsProjects() throws {
         let id = try #require(try store.addProject(at: dir.folder("app")).id)
         let g1 = try store.createGroup(named: "Clients")

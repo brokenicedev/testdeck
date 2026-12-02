@@ -83,6 +83,12 @@ public struct ProjectStore: Sendable {
         try update(id) { $0.isFavorite = isFavorite }
     }
 
+    /// Avatar color as RRGGBB (nil = automatic from the name).
+    public func setColor(_ id: Int64, _ hex: String?) throws {
+        let clean = hex.map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "#", with: "").uppercased() }
+        try update(id) { $0.colorHex = (clean?.isEmpty ?? true) ? nil : clean }
+    }
+
     public func move(_ id: Int64, toGroup groupId: Int64?) throws {
         try update(id) { $0.groupId = groupId }
     }
