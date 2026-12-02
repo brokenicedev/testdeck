@@ -101,6 +101,7 @@ struct SidebarView: View {
 /// Sidebar row: folder icon (project color), name, abbreviated path; a warning when the
 /// folder no longer exists.
 struct ProjectRow: View {
+    @Environment(AppState.self) private var appState
     let project: Project
 
     var body: some View {
@@ -116,6 +117,14 @@ struct ProjectRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+            }
+            if let id = project.id, appState.watchingProjects.contains(id) {
+                Spacer(minLength: 0)
+                Image(systemName: "eye.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .symbolEffect(.pulse, options: .repeating)
+                    .help("Watch Mode is on")
             }
             if !project.folderExists {
                 Spacer(minLength: 0)

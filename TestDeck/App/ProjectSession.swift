@@ -11,6 +11,7 @@ import TestDeckKit
 @Observable
 final class ProjectSession {
     let projectID: Int64
+    let projectName: String
     private(set) var root: URL
     private(set) var report: DiscoveryReport?
     private(set) var catalog: TestCatalog?
@@ -45,6 +46,24 @@ final class ProjectSession {
         let verdict: DatabaseGuard.Verdict
         let profile: ExecutionProfile
     }
+
+    // MARK: Watch Mode (ProjectSession+Watch.swift)
+
+    /// Watch Mode is on: related tests run again when files change. Off at every launch.
+    var isWatching = false
+    var watchStrategy: WatchStrategy {
+        didSet { UserDefaults.standard.set(watchStrategy.rawValue, forKey: "watchStrategy.\(projectID)") }
+    }
+    /// Last thing Watch Mode did, for the status line.
+    var watchActivity: WatchActivity?
+    /// Changes seen while a run was going, run when it ends.
+    @ObservationIgnored var pendingWatchChanges: [(path: String, kind: WatchChangeKind)] = []
+    @ObservationIgnored var fileWatcher: FileWatcher?
+    @ObservationIgnored var fileWatchTask: Task<Void, Never>?
+    @ObservationIgnored var watchedPaths: [String] = []
+    @ObservationIgnored var onWatchingChanged: ((Bool) -> Void)?
+    @ObservationIgnored var changeBuffer: [String] = []
+    @ObservationIgnored var changeDebounce: Task<Void, Never>?
 
     /// Saved run configurations of the project.
     private(set) var configurations: [RunConfiguration] = []
@@ -89,7 +108,9 @@ final class ProjectSession {
     init(project: Project, profileStore: ProfileStore?, historyStore: HistoryStore?, configurationStore: RunConfigurationStore?,
          coverageStore: CoverageStore?, runtime: RuntimeResolver, engine: ExecutionEngine, paths: AppPaths) {
         projectID = project.id ?? 0
+        projectName = project.name
         root = project.url
+        watchStrategy = WatchStrategy(rawValue: UserDefaults.standard.string(forKey: "watchStrategy.\(projectID)") ?? "") ?? .related
         self.profileStore = profileStore
         self.historyStore = historyStore
         self.configurationStore = configurationStore
@@ -126,6 +147,7 @@ final class ProjectSession {
     }
 
     deinit {
+        fileWatchTask?.cancel()
         observation?.cancel()
         configurationObservation?.cancel()
         coverageObservation?.cancel()
@@ -159,6 +181,7 @@ final class ProjectSession {
         lastScan = Date()
         isScanning = false
         await addSuggestedProfilesIfNeeded(report)
+        updateFileWatcher()
     }
 
     /// First time a project is scanned: create the environments TestDeck can see
@@ -233,7 +256,9 @@ final class ProjectSession {
         try await start(pending.target, coverage: pending.coverage, confirmed: true, profile: pending.profile)
     }
 
-    private func start(_ target: RunTarget, coverage: Bool, confirmed: Bool, profile chosen: ExecutionProfile?) async throws {
+    /// `title` replaces the scope's title (Watch Mode: "Invoice.php → 3 tests").
+    func start(_ target: RunTarget, coverage: Bool, confirmed: Bool, profile chosen: ExecutionProfile?,
+               title customTitle: String? = nil, fromWatch: Bool = false) async throws {
         guard let report else { throw RunError.notScanned }
         guard let runner = FrameworkRegistry.phpRunner(for: report), let binary = runner.kind.binary else { throw RunError.noRunner }
 
@@ -246,7 +271,7 @@ final class ProjectSession {
         switch target {
         case .scope(let scope):
             plan = [RunConfiguration.Step(scope: scope)]
-            title = scope.title
+            title = customTitle ?? scope.title
         case .configuration(let c):
             plan = c.steps
             title = c.name
@@ -307,7 +332,10 @@ final class ProjectSession {
                                collectsCoverage: coverage)
         run.onResults = { [weak self, weak run] results, over in
             self?.board.merge(results, runIsOver: over)
-            if over, let run { self?.saveToHistory(run, profile: profile) }
+            if over, let run {
+                self?.saveToHistory(run, profile: profile)
+                self?.runEnded(run, fromWatch: fromWatch)
+            }
         }
         runs.append(run)
         board.markQueued(planned)

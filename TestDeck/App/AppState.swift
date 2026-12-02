@@ -34,6 +34,8 @@ final class AppState {
     /// Set after projects are added, so the window can select the new one.
     private(set) var lastAddedProjectID: Int64?
     @ObservationIgnored private var sessions: [Int64: ProjectSession] = [:]
+    /// Projects with Watch Mode on (sidebar indicator).
+    private(set) var watchingProjects: Set<Int64> = []
 
     init(paths: AppPaths = .standard) {
         self.paths = paths
@@ -140,6 +142,9 @@ final class AppState {
         let session = ProjectSession(project: project, profileStore: profileStore, historyStore: historyStore,
                                      configurationStore: configurationStore, coverageStore: coverageStore,
                                      runtime: runtime, engine: engine, paths: paths)
+        session.onWatchingChanged = { [weak self] on in
+            if on { self?.watchingProjects.insert(id) } else { self?.watchingProjects.remove(id) }
+        }
         sessions[id] = session
         return session
     }

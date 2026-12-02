@@ -20,6 +20,7 @@ struct GeneralSettingsView: View {
     @AppStorage(ExternalApps.editorKey) private var editor = ""
     @AppStorage(ExternalApps.terminalKey) private var terminal = ""
     @AppStorage(ProjectSession.keepRunsKey) private var keepRuns = 200
+    @AppStorage(RunNotifier.enabledKey) private var notifyRuns = true
     private let editors = ExternalApps.editors
     private let terminals = ExternalApps.terminals
 
@@ -32,6 +33,15 @@ struct GeneralSettingsView: View {
                 Text("Open projects with")
             } footer: {
                 Text("Only installed apps are listed.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Notify when a run ends in the background", isOn: $notifyRuns)
+            } header: {
+                Text("Notifications")
+            } footer: {
+                Text("Useful with Watch Mode and long runs: a notification with the result when TestDeck is not in front.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

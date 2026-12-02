@@ -52,16 +52,28 @@ Chiusura MVP: verifica dei 17 criteri di accettazione della specifica (§33).
 | 17 | Più progetti | Sidebar, gruppi, una sessione per progetto, run in parallelo tra progetti |
 
 ### Rimandati dall'MVP
-- Aggiornamento automatico dell'albero dei test via FSEvents (oggi: rescan al ritorno nell'app e pulsante Rescan), da fare insieme al Watch Mode.
-- Notifiche macOS a fine run (con Watch Mode).
+- ~~Aggiornamento automatico dell'albero dei test via FSEvents~~: fatto nello step 17.
+- ~~Notifiche macOS a fine run~~: fatto nello step 17.
 - Esecuzione parallela (`--parallel`, paratest): `maxParallel` è nel modello.
 - Ambienti SSH e profili per strumenti Node (Fase 2/3).
 - Test preferiti e selezione multipla per l'esecuzione (con step 8 e 11).
 - Import/export della configurazione progetti e rilevamento delle modifiche ai file di configurazione (FSEvents), da fare insieme al Watch Mode.
 - Colore personalizzato del progetto: il campo `colorHex` esiste, manca il selettore.
 
-## Fase 2 – Advanced Testing (da dettagliare)
-Vitest e Jest → Playwright e Cypress (Browser Testing, artifact, screenshot e video) → Dusk e Pest Browser → Watch Mode (FSEvents, debounce) → pipeline multi-framework → Quality Gates → PHPStan/Larastan, Pint (Code Quality) → Test Generator → Report (Markdown, HTML, JSON, CSV, JUnit, PDF) → Sparkle.
+## Fase 2 – Advanced Testing
+Stesse regole dell'MVP: ogni step compila, ha i suoi test, si prova a mano e si chiude solo con la revisione.
+
+- [x] **Step 17 – Watch Mode.** FSEvents su `app/`, `src/`, `tests/`, `config/`, `routes/`, `database/` e sui pacchetti in `vendor/` collegati con symlink. Debounce, ignore (`vendor/` reale, `storage/`, `node_modules/`, `.git/`). Strategie: test del file modificato, test correlati (`Foo.php` → `FooTest.php`), suite intera, configurazione scelta. Non parte se c'è già un run, si accoda al massimo uno. Albero aggiornato in automatico, notifica macOS a fine run (solo se l'app non è in primo piano o fallisce qualcosa).
+- [ ] **Step 18 – Code Quality: Pint.** Driver per strumenti che non sono test: rilevamento, comando su profilo (anche in container), `--test --format=json`, pagina **Quality** con i file da sistemare e il diff proposto. "Fix" solo su conferma, con anteprima.
+- [ ] **Step 19 – Code Quality: PHPStan/Larastan.** `--error-format=json`, livello e baseline da `phpstan.neon`, errori per file con salto all'editor, confronto con il run precedente (nuovi / risolti).
+- [ ] **Step 20 – Quality Gates.** Regole per progetto: nessun test fallito, coverage minima e non in calo, zero errori PHPStan nuovi, Pint pulito, durata massima. Esito verde/rosso nella Dashboard e nello storico.
+- [ ] **Step 21 – Pipeline.** Run configuration con step di tipo diverso (test, Pint, PHPStan, comando npm) e gate finale: "Pre-commit check" in un clic.
+- [ ] **Step 22 – Vitest e Jest.** Profili Node (npm/pnpm/yarn/bun, locale o container), discovery statica di `describe`/`it`/`test`, reporter JSON/JUnit, coverage Istanbul/V8 nella stessa pagina Coverage.
+- [ ] **Step 23 – Cypress e Playwright.** Sezione Browser Testing: spec, browser, run headless, artifact (screenshot, video, trace) mostrati nell'Inspector.
+- [ ] **Step 24 – Dusk e Pest Browser.** Riuso di Browser Testing, prerequisiti (ChromeDriver, `APP_URL`) validati prima del run.
+- [ ] **Step 25 – Report.** Export di un run o del confronto tra due run in Markdown, HTML, JSON, CSV, JUnit, PDF.
+- [ ] **Step 26 – Test Generator.** Scheletri di test (PHPUnit/Pest) per una classe o un controller, sempre con anteprima diff.
+- [ ] **Step 27 – Aggiornamenti con Sparkle.**
 
 ## Fase 3 – Developer Intelligence (da dettagliare, senza MCP/AI/CI)
 Flaky detection → regressioni e confronto tra branch e commit → performance → test interessati dalle modifiche → ambienti SSH → integrazione con LaraDeck (apertura del progetto, condivisione della config PHP e Docker).

@@ -44,9 +44,8 @@ struct ProblemsSection: View {
     let issues: [DiscoveryIssue]
 
     var body: some View {
-        if issues.isEmpty {
-            NoticeBanner(tone: .success, message: "No configuration problems found.")
-        } else {
+        // Nothing at all when there are no problems: no "all good" banner.
+        if !issues.isEmpty {
             DetailSection("Problems", footer: "TestDeck never runs these commands on its own: copy them into your terminal.") {
                 Text("\(issues.count)")
                     .font(.caption.weight(.semibold))

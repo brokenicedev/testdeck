@@ -61,6 +61,9 @@ struct TestExplorerView: View {
                    onSaveSelection: { saveSelectionAsConfiguration() },
                    onRunFailed: { start(.tests(session.failedTests)) },
                    onStop: { Task { await session.stop() } })
+            if session.isWatching {
+                WatchStatusLine(session: session, onRunAll: { start(.all) })
+            }
             filterRow
             content
         }
@@ -387,6 +390,14 @@ private struct RunBar: View {
                 }
                 .toggleStyle(.button)
                 .help("Collect code coverage in the next runs (needs PCOV or Xdebug); results in the Coverage page")
+
+                Toggle(isOn: Binding(get: { session.isWatching }, set: { session.setWatching($0) })) {
+                    Label(session.isWatching ? "Watching" : "Watch", systemImage: session.isWatching ? "eye.fill" : "eye")
+                }
+                .toggleStyle(.button)
+                .keyboardShortcut("l", modifiers: [.command, .option])
+                .disabled(session.catalog?.runner == nil || session.defaultProfile == nil)
+                .help("Watch Mode: run the related tests again every time you save a file (⌥⌘L)")
             }
             .controlSize(.large)
 
