@@ -2,14 +2,16 @@ import DeckDesign
 import SwiftUI
 
 /// The project's pages as glass pill tabs, inside the page (not the window toolbar, where macOS
-/// re-centers items when an inspector opens). ⌘1…⌘7.
+/// re-centers items when an inspector opens). Each section keeps its own ⌘ number even when
+/// another one is hidden (a section a project has no content for).
 struct SectionTabs: View {
     @Binding var selection: ProjectSection
+    var hidden: Set<ProjectSection> = []
     @Namespace private var highlight
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(Array(ProjectSection.allCases.enumerated()), id: \.element) { index, section in
+            ForEach(Array(ProjectSection.allCases.enumerated()).filter { !hidden.contains($0.element) }, id: \.element) { index, section in
                 Button {
                     withAnimation(.snappy(duration: 0.22)) { selection = section }
                 } label: {

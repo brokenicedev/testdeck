@@ -63,6 +63,8 @@ public struct NodeInfo: Sendable, Equatable {
 public struct EnvironmentInfo: Sendable, Equatable {
     /// `.env*` files at the root (names only).
     public var envFiles: [String]
+    /// `APP_URL` from `.env` (not a secret): the default address of the app for E2E tests.
+    public var appURL: String? = nil
     public var hasEnv: Bool { envFiles.contains(".env") }
     public var hasEnvTesting: Bool { envFiles.contains(".env.testing") }
 }

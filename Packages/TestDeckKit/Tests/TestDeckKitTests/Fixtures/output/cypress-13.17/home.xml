@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="Mocha Tests" time="4.306" tests="4" failures="1" skipped="1">
+  <testsuite name="Root Suite" timestamp="2026-12-02T14:44:22" tests="0" file="cypress/e2e/home.cy.js" time="0.000" failures="0">
+  </testsuite>
+  <testsuite name="Home" timestamp="2026-12-02T14:44:22" tests="2" time="0.000" failures="0" skipped="1">
+    <testcase name="Home shows the title" time="0.050" classname="shows the title">
+    </testcase>
+    <testcase name="Home is skipped" time="0.000" classname="is skipped">
+      <skipped/>
+    </testcase>
+  </testsuite>
+  <testsuite name="button" timestamp="2026-12-02T14:44:22" tests="2" time="4.248" failures="1">
+    <testcase name="Home button updates the text" time="0.101" classname="updates the text">
+    </testcase>
+    <testcase name="Home button fails on purpose" time="0.000" classname="fails on purpose">
+      <failure message="Timed out retrying after 4000ms: expected &apos;&lt;p#o&gt;&apos; to have text &apos;something else&apos;, but the text was &apos;&apos;" type="AssertionError"><![CDATA[AssertionError: Timed out retrying after 4000ms: expected '<p#o>' to have text 'something else', but the text was ''
+    at Context.eval (webpack://e2e-cypress/./cypress/e2e/home.cy.js:15:19)]]></failure>
+    </testcase>
+  </testsuite>
+</testsuites>

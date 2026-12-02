@@ -88,6 +88,17 @@ public struct SetupOptions: Sendable, Equatable {
     public var addCoverageSource = false
     public var diagnosticTest = false
 
+    /// Add Cypress (package, config, support file) to a project that does not declare it.
+    public var installCypress = false
+    public var cypressBaseURL = ""
+    public var cypressExampleSpec = true
+    /// Run the example spec once everything is applied.
+    public var runCypressExample = true
+    /// Show the laracasts/cypress steps (Laravel only).
+    public var laravelCypressHelpers = false
+    /// Cypress is declared but not in node_modules: install the project's JavaScript dependencies.
+    public var installNodeDependencies = false
+
     public init() {}
 }
 
@@ -106,7 +117,13 @@ public enum SetupPlanner {
             o.dedicatedName = "\(db.development.database ?? db.database?.value ?? "app")_testing"
         }
         if let config = report.phpunit, config.sourceIncludes.isEmpty { o.addCoverageSource = true }
-        o.diagnosticTest = true
+        o.diagnosticTest = report.php != nil
+        if let cypress = report.framework(.cypress) {
+            o.installNodeDependencies = !cypress.binaryPresent
+        } else {
+            o.cypressBaseURL = report.environment.appURL ?? (report.isLaravel ? "http://localhost:8000" : "http://localhost:3000")
+        }
+        o.laravelCypressHelpers = report.isLaravel
         return o
     }
 
@@ -171,6 +188,8 @@ public enum SetupPlanner {
                                            kind: .manual("CREATE DATABASE \(options.dedicatedName);")))
             }
         }
+
+        actions += cypressPlan(for: report, root: root, options: options)
 
         if options.diagnosticTest, let runner {
             let path = "tests/Unit/TestDeckDiagnosticTest.php"

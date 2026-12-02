@@ -37,7 +37,20 @@ struct ConsolePanel: View {
                 }
             }
         } content: {
-            if let run = session.currentRun {
+            if session.cypressRunIsLatest, let cypress = session.cypressRun {
+                VStack(spacing: 0) {
+                    CommandStrip(command: cypress.commandLine)
+                    ScrollView {
+                        Text(cypress.output.isEmpty ? "Starting Cypress…" : cypress.output)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(LogPanelStyle.foreground)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(DeckMetrics.rowPaddingH)
+                    }
+                    .defaultScrollAnchor(.bottom)
+                }
+            } else if let run = session.currentRun {
                 VStack(spacing: 0) {
                     CommandStrip(command: run.commandLine)
                     ConsoleText(run: run, stream: stream)

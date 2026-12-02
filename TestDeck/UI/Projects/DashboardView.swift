@@ -48,12 +48,12 @@ struct DashboardView: View {
         resultsChart(d)
         distributionChart(d)
         durationChart(d)
-        if d.perSuite.count > 1 { suitesChart(d) }
+        if suites(d).count > 1 { suitesChart(d) }
         if session.coverageSummaries.count > 1 { coverageChart }
     }
 
     private func chartCount(_ d: ProjectDashboard) -> Int {
-        3 + (d.perSuite.count > 1 ? 1 : 0) + (session.coverageSummaries.count > 1 ? 1 : 0)
+        3 + (suites(d).count > 1 ? 1 : 0) + (session.coverageSummaries.count > 1 ? 1 : 0)
     }
 
     // MARK: KPIs
@@ -252,14 +252,41 @@ struct DashboardView: View {
         }
     }
 
+    /// PHP suites plus the Cypress specs, as in the Tests page.
+    private func suites(_ d: ProjectDashboard) -> [(name: String, count: Int, isE2E: Bool)] {
+        d.perSuite.map { ($0.name, $0.count, false) }
+            + (session.cypress.map { [("E2E · Cypress", $0.testCount, true)] } ?? [])
+    }
+
     private func suitesChart(_ d: ProjectDashboard) -> some View {
-        chartCard("Tests per suite") {
-            Chart(d.perSuite, id: \.name) { s in
-                BarMark(x: .value("Tests", s.count), y: .value("Suite", s.name))
-                    .foregroundStyle(DeckStyle.accent.gradient)
-                    .annotation(position: .trailing) { Text("\(s.count)").font(.caption2).foregroundStyle(.secondary) }
+        let rows = suites(d)
+        let top = max(1, rows.map(\.count).max() ?? 1)
+        return chartCard("Tests per suite") {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(rows, id: \.name) { s in
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack {
+                                Text(s.name).font(.caption).lineLimit(1).truncationMode(.middle)
+                                Spacer(minLength: 8)
+                                Text("\(s.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                            // Thin bar, proportional to the largest suite.
+                            GeometryReader { geo in
+                                Capsule().fill(Color.secondary.opacity(0.12))
+                                    .overlay(alignment: .leading) {
+                                        Capsule().fill((s.isE2E ? Color.teal : DeckStyle.accent).gradient)
+                                            .frame(width: max(6, geo.size.width * CGFloat(s.count) / CGFloat(top)))
+                                    }
+                            }
+                            .frame(height: 6)
+                        }
+                        .help(s.isE2E ? "\(s.count) Cypress tests" : "\(s.count) tests in the \(s.name) suite")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .chartXAxis(.hidden)
+            .scrollIndicators(.never)
         }
     }
 

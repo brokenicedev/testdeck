@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="Mocha Tests" time="0.030" tests="1" failures="0">
+  <testsuite name="Root Suite" timestamp="2026-12-02T14:44:27" tests="0" file="cypress/e2e/admin/users.cy.js" time="0.000" failures="0">
+  </testsuite>
+  <testsuite name="Users" timestamp="2026-12-02T14:44:27" tests="1" time="0.028" failures="0">
+    <testcase name="Users passes" time="0.017" classname="passes">
+    </testcase>
+  </testsuite>
+</testsuites>

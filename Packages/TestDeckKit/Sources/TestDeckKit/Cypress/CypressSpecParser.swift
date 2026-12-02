@@ -1,0 +1,189 @@
+import Foundation
+
+/// A Cypress (Mocha) test found in a spec file.
+public struct CypressTest: Sendable, Hashable, Identifiable, Codable {
+    /// `<file>::<describe> > … > <title>`
+    public var id: String
+    public var title: String
+    public var describePath: [String]
+    public var file: String
+    public var line: Int
+    /// `it.skip` / `xit`, or inside a skipped describe.
+    public var isSkipped: Bool
+    /// `it.only` / `describe.only`.
+    public var isOnly: Bool
+
+    public init(title: String, describePath: [String], file: String, line: Int, isSkipped: Bool = false, isOnly: Bool = false) {
+        self.title = title
+        self.describePath = describePath
+        self.file = file
+        self.line = line
+        self.isSkipped = isSkipped
+        self.isOnly = isOnly
+        id = file + "::" + (describePath + [title]).joined(separator: " > ")
+    }
+
+    /// The test as the Test Explorer tree shows it.
+    public var discovered: DiscoveredTest {
+        DiscoveredTest(name: title, style: .cypress, file: file, line: line, describePath: describePath,
+                       isSkippedInSource: isSkipped)
+    }
+
+    /// Title as Mocha's reporters print it: describes and title joined by spaces.
+    public var fullTitle: String { (describePath + [title]).joined(separator: " ") }
+}
+
+/// Static parser for `describe` / `context` / `it` / `specify` (with `.only` / `.skip`,
+/// `xit`, `xdescribe`) whose title is a string literal. Never runs the spec.
+public enum CypressSpecParser {
+    private static let suites: Set<String> = ["describe", "context", "xdescribe", "xcontext"]
+    private static let tests: Set<String> = ["it", "specify", "xit", "xspecify"]
+
+    public static func parse(_ source: String, file: String) -> [CypressTest] {
+        let chars = Array(source)
+        var result: [CypressTest] = []
+        struct Frame { var title: String; var depth: Int; var skipped: Bool; var only: Bool }
+        var frames: [Frame] = []
+        var pending: Frame?
+        var depth = 0
+        var line = 1
+        var i = 0
+        func isIdent(_ c: Character) -> Bool { c.isLetter || c.isNumber || c == "_" || c == "$" }
+
+        while i < chars.count {
+            let c = chars[i]
+            if c == "\n" { line += 1; i += 1; continue }
+            // Comments
+            if c == "/", i + 1 < chars.count, chars[i + 1] == "/" {
+                while i < chars.count, chars[i] != "\n" { i += 1 }
+                continue
+            }
+            if c == "/", i + 1 < chars.count, chars[i + 1] == "*" {
+                i += 2
+                while i + 1 < chars.count, !(chars[i] == "*" && chars[i + 1] == "/") {
+                    if chars[i] == "\n" { line += 1 }
+                    i += 1
+                }
+                i += 2
+                continue
+            }
+            // Strings
+            if c == "\"" || c == "'" || c == "`" {
+                var j = i + 1
+                while j < chars.count, chars[j] != c {
+                    if chars[j] == "\\" { j += 1 }
+                    if j < chars.count, chars[j] == "\n" { line += 1 }
+                    j += 1
+                }
+                i = j + 1
+                continue
+            }
+            if c == "{" {
+                depth += 1
+                if var p = pending { p.depth = depth; frames.append(p); pending = nil }
+                i += 1
+                continue
+            }
+            if c == "}" {
+                if let last = frames.last, last.depth == depth { frames.removeLast() }
+                depth -= 1
+                i += 1
+                continue
+            }
+            // Identifiers: describe / it …
+            if isIdent(c), i == 0 || (!isIdent(chars[i - 1]) && chars[i - 1] != ".") {
+                var j = i
+                while j < chars.count, isIdent(chars[j]) { j += 1 }
+                let word = String(chars[i..<j])
+                guard suites.contains(word) || tests.contains(word) else { i = j; continue }
+                var modifier = ""
+                if j < chars.count, chars[j] == "." {
+                    var k = j + 1
+                    while k < chars.count, isIdent(chars[k]) { k += 1 }
+                    modifier = String(chars[(j + 1)..<k])
+                    j = k
+                }
+                while j < chars.count, chars[j] == " " { j += 1 }
+                guard j < chars.count, chars[j] == "(" else { i = j; continue }
+                j += 1
+                while j < chars.count, chars[j] == " " || chars[j] == "\n" { if chars[j] == "\n" { line += 1 }; j += 1 }
+                guard let (title, end) = JSSource.stringLiteral(chars, at: j) else { i = j; continue }
+                let skipped = word.hasPrefix("x") || modifier == "skip" || frames.contains { $0.skipped }
+                let only = modifier == "only"
+                if suites.contains(word) {
+                    pending = Frame(title: title, depth: 0, skipped: skipped, only: only || frames.contains { $0.only })
+                } else {
+                    result.append(CypressTest(title: title, describePath: frames.map(\.title), file: file, line: line,
+                                              isSkipped: skipped, isOnly: only || frames.contains { $0.only }))
+                }
+                i = end
+                continue
+            }
+            i += 1
+        }
+        return result
+    }
+}
+
+/// The Cypress specs of a project.
+public struct CypressCatalog: Sendable, Equatable {
+    public struct Spec: Sendable, Equatable, Identifiable {
+        public var file: String
+        public var tests: [CypressTest]
+        public var id: String { file }
+    }
+
+    public var config: CypressConfig
+    public var specs: [Spec]
+    /// Spec / support files that call commands resetting the app's database.
+    public var databaseResetFiles: [String]
+
+    public var testCount: Int { specs.reduce(0) { $0 + $1.tests.count } }
+
+    /// Finds the specs of `config` under `root` and parses them. Read-only.
+    public static func discover(root: URL, config: CypressConfig) -> CypressCatalog {
+        let fm = FileManager.default
+        let globs = config.specPatterns.map(Glob.init)
+        let excludes = config.excludeSpecPatterns.map(Glob.init)
+        var files = Set<String>()
+        for glob in globs {
+            let base = glob.base
+            // Relative paths from the enumerator: correct even when the folder is a symlink
+            // (spec folders inside a vendor/ package).
+            guard let e = fm.enumerator(atPath: root.appendingPathComponent(base).path) else { continue }
+            while let item = e.nextObject() as? String {
+                let name = (item as NSString).lastPathComponent
+                if name == "node_modules" || name.hasPrefix(".") {
+                    if e.fileAttributes?[.type] as? FileAttributeType == .typeDirectory { e.skipDescendants() }
+                    continue
+                }
+                guard e.fileAttributes?[.type] as? FileAttributeType == .typeRegular else { continue }
+                let relative = base.isEmpty ? item : base + "/" + item
+                guard glob.matches(relative) else { continue }
+                if excludes.contains(where: { $0.matches(relative) || $0.matches(name) }) { continue }
+                files.insert(relative)
+            }
+        }
+        var specs: [Spec] = []
+        var resets: [String] = []
+        for file in files.sorted() {
+            guard let text = try? String(contentsOf: root.appendingPathComponent(file), encoding: .utf8) else { continue }
+            specs.append(Spec(file: file, tests: CypressSpecParser.parse(text, file: file)))
+            if resetsDatabase(text) { resets.append(file) }
+        }
+        if let support = config.supportFile,
+           let text = try? String(contentsOf: root.appendingPathComponent(JSSource.normalize(support)), encoding: .utf8),
+           resetsDatabase(text) {
+            resets.append(JSSource.normalize(support))
+        }
+        return CypressCatalog(config: config, specs: specs, databaseResetFiles: resets)
+    }
+
+    /// Calls that wipe or rewrite the database of the app under test.
+    static let resetMarkers = ["migrateSeedDatabase", "refreshDatabase", "migrate:fresh", "migrate:refresh",
+                               "db:seed", "db:wipe", "cy.artisan(", "cy.php(", "truncate("]
+
+    static func resetsDatabase(_ text: String) -> Bool {
+        resetMarkers.contains { text.contains($0) }
+    }
+}

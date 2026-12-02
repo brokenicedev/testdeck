@@ -235,7 +235,11 @@ public struct TestStatusBoard: Sendable, Equatable {
 
     /// Own status for a test; for a group, running/queued if any is, else the worst result.
     public func status(of tests: [DiscoveredTest]) -> TestStatus {
-        let all = tests.map { self[$0.id] }
+        Self.aggregate(tests.map { self[$0.id] })
+    }
+
+    /// Running/queued if any is, else the worst result, else not run.
+    public static func aggregate(_ all: [TestStatus]) -> TestStatus {
         if all.contains(.running) { return .running }
         if all.contains(.queued) { return .queued }
         let finished = all.filter { $0 != .notRun }

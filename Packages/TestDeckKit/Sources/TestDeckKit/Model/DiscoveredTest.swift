@@ -8,6 +8,8 @@ public struct DiscoveredTest: Sendable, Hashable, Identifiable, Codable {
         case phpunitMethod
         /// `test()` / `it()` / `arch()` call in a Pest file.
         case pestFunction
+        /// `it()` / `specify()` in a Cypress spec (browser test, run by Cypress, not PHP).
+        case cypress
     }
 
     /// `<file>::<Class>::<method>` or `<file>::<describe> → <name>`.
@@ -47,6 +49,9 @@ public struct DiscoveredTest: Sendable, Hashable, Identifiable, Codable {
             id = "\(file)::\(className ?? "")::\(name)"
         case .pestFunction:
             id = "\(file)::\((describePath + [name]).joined(separator: " → "))"
+        case .cypress:
+            // Same identity as `CypressTest.id`, so Cypress results map onto the tree.
+            id = "\(file)::\((describePath + [name]).joined(separator: " > "))"
         }
     }
 }

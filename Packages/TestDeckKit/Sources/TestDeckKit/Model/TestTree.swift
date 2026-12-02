@@ -39,6 +39,9 @@ public struct TestTreeNode: Identifiable, Sendable, Hashable {
         return .tests(nodes.flatMap(\.tests).filter { seen.insert($0.id).inserted })
     }
 
+    /// A Cypress node (runs with Cypress, not PHP).
+    public var isE2E: Bool { id.hasPrefix(TestTreeBuilder.cypressSuiteID) }
+
     /// Every test below this node (itself for a test).
     public var tests: [DiscoveredTest] {
         if let test { return [test] }
@@ -77,6 +80,41 @@ public enum TestTreeBuilder {
             return TestTreeNode(id: suiteID, name: suite.name, kind: .suite, children: children,
                                 testCount: tests.count, suiteName: suite.name)
         }
+    }
+
+    /// ID of the Cypress suite node.
+    public static let cypressSuiteID = "suite:e2e:cypress"
+
+    /// The Cypress specs as one more suite ("E2E · Cypress"): folders below the common folder
+    /// of the specs, then spec → describe → test.
+    public static func buildCypress(_ catalog: CypressCatalog, sort: TestTreeSort = .source,
+                                    include: (DiscoveredTest) -> Bool = { _ in true }) -> TestTreeNode? {
+        let tests = catalog.specs.flatMap { $0.tests.map(\.discovered) }.filter(include)
+        guard !tests.isEmpty else { return nil }
+        let files = Set(tests.map(\.file))
+        let common = commonFolder(Array(files))
+        var root = Folder()
+        for (file, fileTests) in Dictionary(grouping: tests, by: \.file) {
+            var relative = file
+            if !common.isEmpty, file.hasPrefix(common + "/") { relative = String(file.dropFirst(common.count + 1)) }
+            var parts = relative.split(separator: "/").map(String.init)
+            let name = parts.removeLast()
+            root.insert(path: parts, file: FileEntry(path: file, name: name, tests: fileTests))
+        }
+        let children = root.nodes(prefix: cypressSuiteID, sort: sort, folder: common.isEmpty ? nil : common)
+        return TestTreeNode(id: cypressSuiteID, name: "E2E · Cypress", kind: .suite, children: children,
+                            file: nil, testCount: tests.count, folderPath: common.isEmpty ? nil : common)
+    }
+
+    static func commonFolder(_ files: [String]) -> String {
+        guard var parts = files.first?.split(separator: "/").dropLast().map(String.init) else { return "" }
+        for file in files.dropFirst() {
+            let other = file.split(separator: "/").dropLast().map(String.init)
+            var n = 0
+            while n < parts.count, n < other.count, parts[n] == other[n] { n += 1 }
+            parts = Array(parts.prefix(n))
+        }
+        return parts.joined(separator: "/")
     }
 
     private struct FileEntry {
@@ -120,8 +158,8 @@ public enum TestTreeBuilder {
                                              line: tests.map(\.line).min(), testCount: leaves.count))
             }
 
-            // Pest functions, nested by describe()
-            let pest = sorted(entry.tests.filter { $0.style == .pestFunction }, sort)
+            // Pest functions and Cypress tests, nested by describe()
+            let pest = sorted(entry.tests.filter { $0.style != .phpunitMethod }, sort)
             children += describeNodes(pest, depth: 0, prefix: id, file: entry.path, sort: sort)
 
             return TestTreeNode(id: id, name: entry.name, kind: .file, children: children, file: entry.path,

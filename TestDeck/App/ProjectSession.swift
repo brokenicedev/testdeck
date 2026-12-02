@@ -19,6 +19,10 @@ final class ProjectSession {
     private(set) var databaseUsage: DatabaseUsage?
     /// Packages symlinked into vendor/ (their real paths appear in reports).
     private(set) var vendorLinks: [PathMapper.Link] = []
+    /// Cypress specs, nil when the project has no Cypress config.
+    private(set) var cypress: CypressCatalog?
+    /// Whether the app under test answers at the Cypress baseUrl.
+    var baseURLState: BaseURLState = .unknown
     private(set) var isScanning = false
     private(set) var lastScan: Date?
 
@@ -72,6 +76,15 @@ final class ProjectSession {
     /// Latest stored Pint check (survives restarts).
     var latestPintCheck: QualityRun?
     @ObservationIgnored let qualityStore: QualityStore?
+    @ObservationIgnored let e2eStore: E2EStore?
+    /// The Cypress run in progress or the last one of this session.
+    var cypressRun: CypressRunState?
+    /// `npm install` (or the project's manager) started from the Cypress strip.
+    var nodeInstall: NodeInstallState = .idle
+    /// Latest result of every Cypress test (across runs, restored from the store).
+    var cypressResults: [String: CypressOutcome] = [:]
+    /// Where the specs that reset the database write (re-checked after each scan and run).
+    var cypressEnvironment: CypressEnvironmentCheck?
     @ObservationIgnored var qualityObservation: Task<Void, Never>?
 
     /// Saved run configurations of the project.
@@ -82,9 +95,27 @@ final class ProjectSession {
 
     /// Status of a tree node: its own (test) or the aggregate of its tests (containers).
     func status(of node: TestTreeNode) -> TestStatus {
+        if node.isE2E {
+            if let test = node.test { return cypressStatus(test) }
+            return TestStatusBoard.aggregate(node.tests.map(cypressStatus))
+        }
         if let test = node.test { return board[test.id] }
         return board.status(of: node.tests)
     }
+
+    /// Status of a test of any framework (Cypress tests come from the Cypress results).
+    func status(of test: DiscoveredTest) -> TestStatus {
+        test.style == .cypress ? cypressStatus(test) : board[test.id]
+    }
+
+    /// Latest results of a test, for the tree rows.
+    func outcomes(of test: DiscoveredTest) -> [TestOutcome] {
+        if test.style == .cypress { return cypressResults[test.id].map { [$0.testOutcome] } ?? [] }
+        return board.outcomes[test.id] ?? []
+    }
+
+    /// A PHP or a Cypress run is in progress.
+    var isAnyRunActive: Bool { isRunning || cypressRun?.isActive == true }
 
     /// Root as the last run's process saw it, to map stack frames back to local files.
     var processRoot: String { currentRun?.processRoot ?? root.path }
@@ -102,7 +133,7 @@ final class ProjectSession {
     @ObservationIgnored let runtime: RuntimeResolver
     @ObservationIgnored private var observation: Task<Void, Never>?
     @ObservationIgnored let engine: ExecutionEngine
-    @ObservationIgnored private let paths: AppPaths
+    @ObservationIgnored let paths: AppPaths
     @ObservationIgnored let historyStore: HistoryStore?
     @ObservationIgnored let configurationStore: RunConfigurationStore?
     @ObservationIgnored let coverageStore: CoverageStore?
@@ -115,7 +146,7 @@ final class ProjectSession {
     static let keepRunsKey = "historyKeepRuns"
 
     init(project: Project, profileStore: ProfileStore?, historyStore: HistoryStore?, configurationStore: RunConfigurationStore?,
-         coverageStore: CoverageStore?, qualityStore: QualityStore? = nil, runtime: RuntimeResolver, engine: ExecutionEngine, paths: AppPaths) {
+         coverageStore: CoverageStore?, qualityStore: QualityStore? = nil, e2eStore: E2EStore? = nil, runtime: RuntimeResolver, engine: ExecutionEngine, paths: AppPaths) {
         projectID = project.id ?? 0
         projectName = project.name
         root = project.url
@@ -125,6 +156,7 @@ final class ProjectSession {
         self.configurationStore = configurationStore
         self.coverageStore = coverageStore
         self.qualityStore = qualityStore
+        self.e2eStore = e2eStore
         self.runtime = runtime
         self.engine = engine
         self.paths = paths
@@ -138,6 +170,7 @@ final class ProjectSession {
             }
         }
         restoreFromHistory()
+        if let latest = try? e2eStore?.latestOutcomes(projectId: projectID) { cypressResults = latest }
         if let qualityStore {
             let id = projectID
             qualityObservation = Task { [weak self] in
@@ -188,11 +221,15 @@ final class ProjectSession {
         isScanning = true
         let root = root
         let cache = cache
-        let (report, catalog, usage, links) = await Task.detached(priority: .userInitiated) {
+        let (report, catalog, usage, links, cypress) = await Task.detached(priority: .userInitiated) {
             let report = ProjectScanner.scan(root)
             let catalog = TestDiscovery.discover(root: root, report: report, cache: cache)
-            return (report, catalog, DatabaseUsageScanner.scan(root: root, catalog: catalog), PathMapper.vendorLinks(in: root))
+            let cypress = report.framework(.cypress) == nil ? nil
+                : CypressConfig.load(root: root).map { CypressCatalog.discover(root: root, config: $0) }
+            return (report, catalog, DatabaseUsageScanner.scan(root: root, catalog: catalog), PathMapper.vendorLinks(in: root), cypress)
         }.value
+        self.cypress = cypress
+        cypressEnvironment = cypress.map { CypressEnvironmentCheck.inspect(root: root, catalog: $0) }
         vendorLinks = links
         self.report = report
         self.catalog = catalog
@@ -435,9 +472,10 @@ final class ProjectSession {
     // MARK: Setup wizard
 
     enum SetupError: LocalizedError {
-        case noProfile, composerNotFound
+        case noProfile, composerNotFound, toolNotFound(String)
         var errorDescription: String? {
             switch self {
+            case .toolNotFound(let tool): "\(tool) was not found on this Mac. Install Node.js (and \(tool)) or set its path in Settings."
             case .noProfile: "There is no execution profile to run the command with. Create one in Environments."
             case .composerNotFound: "Composer was not found. Install it (brew install composer) or set its path in Settings."
             }
@@ -446,6 +484,13 @@ final class ProjectSession {
 
     /// Process for a wizard command, run in the default profile's environment.
     func setupCommandSpec(_ arguments: [String]) async throws -> ProcessSpec {
+        // JavaScript tools run on this Mac, like Cypress itself (never in the PHP container).
+        if let tool = arguments.first, NodeInfo.PackageManager(rawValue: tool) != nil {
+            guard let executable = await runtime.resolve(tool) else { throw SetupError.toolNotFound(tool) }
+            return ProcessSpec(executable: executable, arguments: Array(arguments.dropFirst()),
+                               environment: await runtime.loginShellEnvironment(), workingDirectory: root.path,
+                               timeout: .seconds(1800))
+        }
         guard let profile = defaultProfile else { throw SetupError.noProfile }
         let builder = await commandBuilder(for: profile)
         if let first = arguments.first, first.hasPrefix("vendor/bin/") {

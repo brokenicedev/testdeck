@@ -23,6 +23,7 @@ struct TestExplorerView: View {
     @AppStorage("explorerInspectorVisible") private var showInspector = true
     @State private var newConfiguration: RunConfiguration?
     @AppStorage("explorerCollectCoverage") private var collectCoverage = false
+    @State private var pendingE2E: E2EPendingRun?
 
     enum StatusFilter: String, CaseIterable {
         case all, failed, passed, skipped, notRun
@@ -51,7 +52,10 @@ struct TestExplorerView: View {
     var body: some View {
         VStack(spacing: DeckMetrics.spacingM) {
             RunBar(session: session, selectionCount: selection.count, collectCoverage: $collectCoverage,
-                   onRun: { start(selectedScope) },
+                   onRun: { runSelection() },
+                   onRunPHP: { start(.all) },
+                   onRunE2E: { startE2E(specs: nil) },
+                   onRunEverything: { start(.all); startE2E(specs: nil) },
                    onRunConfiguration: { c in
                        Task {
                            do { try await session.run(configuration: c) }
@@ -59,8 +63,11 @@ struct TestExplorerView: View {
                        }
                    },
                    onSaveSelection: { saveSelectionAsConfiguration() },
-                   onRunFailed: { start(.tests(session.failedTests)) },
-                   onStop: { Task { await session.stop() } })
+                   onRunFailed: { runFailed() },
+                   onStop: { Task { await session.stop(); await session.stopCypress() } })
+            if let cypress = session.cypress {
+                E2EStrip(session: session, catalog: cypress)
+            }
             if session.isWatching {
                 WatchStatusLine(session: session, onRunAll: { start(.all) })
             }
@@ -74,17 +81,76 @@ struct TestExplorerView: View {
             ConsolePanel(session: session)
         }
         .inspector(isPresented: $showInspector) {
-            TestInspectorView(project: project, session: session, node: selectedNode,
-                              onSelect: { id in selection = [id]; revealParents(of: id) },
-                              onRun: { start($0) })
+            inspector
                 .inspectorColumnWidth(min: 300, ideal: 380, max: 640)
+        }
+        .sheet(item: $pendingE2E) { pending in
+            E2EDatabaseConfirmation(pending: pending, onCancel: { pendingE2E = nil }) {
+                pendingE2E = nil
+                startE2E(specs: pending.specs, confirmed: true)
+            }
         }
         .sheet(item: $newConfiguration) { c in
             ConfigurationEditorSheet(configuration: c, session: session)
         }
     }
 
+    @ViewBuilder
+    private var inspector: some View {
+        if let node = selectedNode, node.isE2E {
+            if let test = node.test, let outcome = session.cypressResults[test.id] {
+                E2EInspector(outcome: outcome, root: session.root) { file, line in open(file: file, line: line) }
+                    .padding(DeckMetrics.spacingM)
+            } else {
+                E2ENodeInspector(node: node, session: session) { run(nodes: [node]) }
+            }
+        } else {
+            TestInspectorView(project: project, session: session, node: selectedNode,
+                              onSelect: { id in selection = [id]; revealParents(of: id) },
+                              onRun: { start($0) })
+        }
+    }
+
     // MARK: Running
+
+    /// Run All / Run Selection: PHP nodes with PHPUnit / Pest, Cypress nodes with Cypress.
+    private func runSelection() {
+        let index = Self.index(nodes)
+        let selected = selection.compactMap { index[$0] }
+        if selected.isEmpty {
+            if session.catalog?.runner != nil { start(.all) } else if session.cypress != nil { startE2E(specs: nil) }
+        } else {
+            run(nodes: selected)
+        }
+    }
+
+    private func run(nodes selected: [TestTreeNode]) {
+        let php = selected.filter { !$0.isE2E }
+        let e2e = selected.filter(\.isE2E)
+        if !php.isEmpty { start(TestTreeNode.runScope(for: php)) }
+        if !e2e.isEmpty {
+            startE2E(specs: e2e.contains { $0.kind == .suite } ? nil : Array(Set(e2e.flatMap(\.tests).map(\.file))).sorted())
+        }
+    }
+
+    private func runFailed() {
+        if !session.failedTests.isEmpty { start(.tests(session.failedTests)) }
+        let specs = session.failedCypressSpecs
+        if !specs.isEmpty { startE2E(specs: specs) }
+    }
+
+    /// Cypress run, after the database confirmation when the specs could hit the dev database.
+    private func startE2E(specs: [String]?, confirmed: Bool = false) {
+        let title = specs.map { $0.count == 1 ? ($0[0] as NSString).lastPathComponent : "\($0.count) E2E specs" } ?? "All E2E specs"
+        if !confirmed, let risk = session.cypressRunRisk(specs) {
+            pendingE2E = E2EPendingRun(specs: specs, title: title, risk: risk, resetting: session.resettingSpecs(specs))
+            return
+        }
+        Task {
+            do { try await session.runCypress(specs: specs, title: title) }
+            catch { appState.show(.error, error.localizedDescription) }
+        }
+    }
 
     private func start(_ scope: RunScope, confirmed: Bool = false) {
         Task {
@@ -129,22 +195,24 @@ struct TestExplorerView: View {
     private var filterRow: some View {
         HStack(spacing: DeckMetrics.spacingS) {
             FilterField("Search tests", text: $search, maxWidth: 300)
-            if let catalog = session.catalog, catalog.suites.count > 1 {
+            if let catalog = session.catalog, catalog.suites.count + (session.cypress == nil ? 0 : 1) > 1 {
                 FilterMenu("Suite", systemImage: "square.stack.3d.up", selection: $suiteFilter,
-                           options: [("", "All suites")] + catalog.suites.map { ($0.name, $0.name) }, defaultValue: "")
+                           options: [("", "All suites")] + catalog.suites.map { ($0.name, $0.name) }
+                               + (session.cypress == nil ? [] : [(Self.e2eSuiteName, Self.e2eSuiteName)]),
+                           defaultValue: "")
             }
             if let groups = session.catalog?.allGroups, !groups.isEmpty {
                 FilterMenu("Group", systemImage: "tag", selection: $groupFilter,
                            options: [("", "All groups")] + groups.map { ($0, $0) }, defaultValue: "")
             }
-            if !session.board.isEmpty {
+            if !session.board.isEmpty || !session.cypressResults.isEmpty {
                 FilterMenu("Status", systemImage: "line.3.horizontal.decrease.circle", selection: $statusFilter,
                            options: StatusFilter.allCases.map { ($0, $0.label) }, defaultValue: .all)
             }
             FilterMenu("Sort", systemImage: "arrow.up.arrow.down", selection: $sort,
                        options: [(.source, "Source order"), (.name, "Name")], defaultValue: .source)
             Spacer(minLength: DeckMetrics.spacingM)
-            if let catalog = session.catalog, catalog.testCount > 0 {
+            if let catalog = session.catalog, catalog.testCount + (session.cypress?.testCount ?? 0) > 0 {
                 Text(summary(catalog))
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -163,11 +231,19 @@ struct TestExplorerView: View {
         }
     }
 
+    private static let e2eSuiteName = "E2E · Cypress"
+
     private func summary(_ catalog: TestCatalog) -> String {
         let shown = nodes.reduce(0) { $0 + $1.testCount }
-        let runner = catalog.runner.map { $0 == .pest ? "Pest" : "PHPUnit" } ?? ""
-        if shown == catalog.testCount { return "\(catalog.testCount) tests · \(catalog.fileCount) files · \(runner)" }
-        return "\(shown) of \(catalog.testCount) tests · \(runner)"
+        let e2e = session.cypress?.testCount ?? 0
+        let total = catalog.testCount + e2e
+        let runners = [catalog.runner.map { $0 == .pest ? "Pest" : "PHPUnit" }, e2e > 0 ? "Cypress" : nil].compactMap { $0 }
+            .joined(separator: " + ")
+        if shown == total {
+            return e2e > 0 ? "\(catalog.testCount) PHP + \(e2e) E2E tests · \(runners)"
+                : "\(catalog.testCount) tests · \(catalog.fileCount) files · \(runners)"
+        }
+        return "\(shown) of \(total) tests · \(runners)"
     }
 
     // MARK: Content
@@ -175,7 +251,7 @@ struct TestExplorerView: View {
     @ViewBuilder
     private var content: some View {
         if let catalog = session.catalog {
-            if catalog.runner == nil {
+            if catalog.runner == nil, session.cypress == nil {
                 emptyCard {
                     ContentUnavailableView {
                         Label("No PHP test framework", systemImage: "testtube.2")
@@ -190,7 +266,7 @@ struct TestExplorerView: View {
                         .buttonStyle(.borderedProminent)
                     }
                 }
-            } else if catalog.testCount == 0 {
+            } else if catalog.testCount == 0, (session.cypress?.testCount ?? 0) == 0 {
                 emptyCard {
                     ContentUnavailableView {
                         Label("No tests found", systemImage: "doc.text.magnifyingglass")
@@ -218,14 +294,20 @@ struct TestExplorerView: View {
         guard let catalog = session.catalog else { return [] }
         let filteredCatalog = suiteFilter.isEmpty ? catalog
             : TestCatalog(runner: catalog.runner, suites: catalog.suites.filter { $0.name == suiteFilter }, unreadableFiles: [])
-        let board = session.board
-        return TestTreeBuilder.build(filteredCatalog, sort: sort) { test in
-            statusFilter.matches(board[test.id])
+        let include: (DiscoveredTest) -> Bool = { test in
+            statusFilter.matches(session.status(of: test))
                 && (groupFilter.isEmpty || test.groups.contains(groupFilter))
                 && (search.isEmpty || test.name.matchesFilter(search) || test.file.matchesFilter(search)
                     || (test.className?.matchesFilter(search) ?? false)
                     || test.describePath.contains { $0.matchesFilter(search) })
         }
+        var nodes = suiteFilter == Self.e2eSuiteName ? [] : TestTreeBuilder.build(filteredCatalog, sort: sort, include: include)
+        // Browser tests: one more suite, shown with every suite or when picked in the filter.
+        if let cypress = session.cypress, suiteFilter.isEmpty || suiteFilter == Self.e2eSuiteName,
+           let e2e = TestTreeBuilder.buildCypress(cypress, sort: sort, include: include) {
+            nodes.append(e2e)
+        }
+        return nodes
     }
 
     private func tree(_ catalog: TestCatalog) -> some View {
@@ -267,13 +349,16 @@ struct TestExplorerView: View {
 
     @ViewBuilder
     private func menu(for node: TestTreeNode, selected: [TestTreeNode]) -> some View {
-        Button(selected.count > 1 ? "Run \(selected.count) Items" : "Run") {
-            start(TestTreeNode.runScope(for: selected.isEmpty ? [node] : selected))
+        let targets = selected.isEmpty ? [node] : selected
+        Button(selected.count > 1 ? "Run \(selected.count) Items" : node.isE2E && node.kind != .file && node.kind != .suite ? "Run Spec with Cypress" : "Run") {
+            run(nodes: targets)
         }
-        .disabled(session.defaultProfile == nil)
-        Button("Save as Run Configuration…") {
-            let scope = TestTreeNode.runScope(for: selected.isEmpty ? [node] : selected)
-            newConfiguration = RunConfiguration(projectId: session.projectID, name: scope.title, steps: [.init(scope: scope)])
+        .disabled(targets.contains { !$0.isE2E } ? session.defaultProfile == nil : !session.hasCypressBinary)
+        if !targets.contains(where: \.isE2E) {
+            Button("Save as Run Configuration…") {
+                let scope = TestTreeNode.runScope(for: targets)
+                newConfiguration = RunConfiguration(projectId: session.projectID, name: scope.title, steps: [.init(scope: scope)])
+            }
         }
         Divider()
         if node.file != nil {
@@ -289,6 +374,13 @@ struct TestExplorerView: View {
         }
         if let file = node.file {
             Button("Copy Path") { copy(file + (node.kind == .test ? ":\(node.line ?? 1)" : "")) }
+        }
+    }
+
+    private func open(file: String, line: Int?) {
+        Task {
+            do { try await ExternalApps.openFile(project.url.appendingPathComponent(file), line: line) }
+            catch { appState.show(.error, "Could not open \(file): \(error.localizedDescription)") }
         }
     }
 
@@ -330,23 +422,46 @@ private struct RunBar: View {
     let selectionCount: Int
     @Binding var collectCoverage: Bool
     let onRun: () -> Void
+    let onRunPHP: () -> Void
+    let onRunE2E: () -> Void
+    let onRunEverything: () -> Void
     let onRunConfiguration: (RunConfiguration) -> Void
     let onSaveSelection: () -> Void
     let onRunFailed: () -> Void
     let onStop: () -> Void
 
+    private var runTitle: String {
+        switch selectionCount {
+        case 0: "Run All"
+        case 1: "Run Selection"
+        default: "Run Selection (\(selectionCount))"
+        }
+    }
+
     var body: some View {
         HStack(spacing: DeckMetrics.spacingL) {
             HStack(spacing: DeckMetrics.spacingS) {
                 Button(action: onRun) {
-                    Label(selectionCount == 0 ? "Run All" : "Run Selection", systemImage: "play.fill")
+                    Label(runTitle, systemImage: "play.fill")
                         .frame(minWidth: 96)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.green)
                 .keyboardShortcut("r", modifiers: .command)
-                .disabled(session.catalog?.runner == nil || session.defaultProfile == nil)
-                .help(session.defaultProfile.map { "Run with \($0.name) (⌘R)" } ?? "Create an execution profile first")
+                .disabled(!canRunPHP && !canRunE2E)
+                .help(runHelp)
+
+                if session.cypress != nil {
+                    Menu {
+                        Button("Run PHP Tests", action: onRunPHP).disabled(!canRunPHP)
+                        Button("Run All E2E Specs (Cypress)", action: onRunE2E).disabled(!canRunE2E)
+                        Button("Run Everything: PHP, then E2E", action: onRunEverything).disabled(!canRunPHP || !canRunE2E)
+                    } label: {
+                        Label("E2E", systemImage: "macwindow.and.cursorarrow")
+                    }
+                    .fixedSize()
+                    .help("Run the Cypress specs, or PHP and Cypress one after the other")
+                }
 
                 Menu {
                     if session.configurations.isEmpty {
@@ -374,7 +489,8 @@ private struct RunBar: View {
                 }
                 .buttonStyle(.deckOutline(accent: .orange))
                 .keyboardShortcut("r", modifiers: [.command, .shift])
-                .disabled(session.failedTests.isEmpty || session.defaultProfile == nil || session.isRunning)
+                .disabled((session.failedTests.isEmpty || session.defaultProfile == nil) && session.failedCypressSpecs.isEmpty
+                          || session.isAnyRunActive)
                 .help("Run again only the tests that failed (⇧⌘R)")
 
                 Button(action: onStop) {
@@ -382,24 +498,28 @@ private struct RunBar: View {
                 }
                 .buttonStyle(.deckOutline(accent: .red))
                 .keyboardShortcut(".", modifiers: .command)
-                .disabled(!session.isRunning)
+                .disabled(!session.isAnyRunActive)
                 .help("Stop the run and every process it started (⌘.)")
 
-                Toggle(isOn: $collectCoverage) {
-                    Label("Coverage", systemImage: "chart.bar.doc.horizontal")
-                }
-                .toggleStyle(.button)
-                .help("Collect code coverage in the next runs (needs PCOV or Xdebug); results in the Coverage page")
+                // PHP only: coverage and Watch Mode do not apply to Cypress.
+                if session.catalog?.runner != nil {
+                    Toggle(isOn: $collectCoverage) {
+                        Label("Coverage", systemImage: "chart.bar.doc.horizontal")
+                    }
+                    .toggleStyle(.button)
+                    .help("Collect code coverage in the next PHP runs (needs PCOV or Xdebug); results in the Coverage page")
 
-                Toggle(isOn: Binding(get: { session.isWatching }, set: { session.setWatching($0) })) {
-                    Label(session.isWatching ? "Watching" : "Watch", systemImage: session.isWatching ? "eye.fill" : "eye")
+                    Toggle(isOn: Binding(get: { session.isWatching }, set: { session.setWatching($0) })) {
+                        Label(session.isWatching ? "Watching" : "Watch", systemImage: session.isWatching ? "eye.fill" : "eye")
+                    }
+                    .toggleStyle(.button)
+                    .keyboardShortcut("l", modifiers: [.command, .option])
+                    .disabled(session.defaultProfile == nil)
+                    .help("Watch Mode: run the related PHP tests again every time you save a file (⌥⌘L)")
                 }
-                .toggleStyle(.button)
-                .keyboardShortcut("l", modifiers: [.command, .option])
-                .disabled(session.catalog?.runner == nil || session.defaultProfile == nil)
-                .help("Watch Mode: run the related tests again every time you save a file (⌥⌘L)")
             }
             .controlSize(.large)
+            .layoutPriority(1)
 
             Divider().frame(height: 28)
 
@@ -408,12 +528,28 @@ private struct RunBar: View {
         }
         .padding(.horizontal, DeckMetrics.spacingL)
         .padding(.vertical, DeckMetrics.spacingM)
+        // No minimum width from the content: a fixed-size bar made the split view's minimum
+        // width change while a run started (Run All → Run Selection, progress appearing) and
+        // AppKit aborted inside the constraints pass. The status truncates before the buttons.
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .deckCard()
+    }
+
+    private var canRunPHP: Bool { session.catalog?.runner != nil && session.defaultProfile != nil }
+    private var canRunE2E: Bool { session.cypress != nil && session.hasCypressBinary }
+
+    private var runHelp: String {
+        if selectionCount > 0 { return "Run the selection: PHP tests with PHPUnit / Pest, E2E specs with Cypress (⌘R)" }
+        if canRunPHP { return "Run the PHP tests with \(session.defaultProfile?.name ?? "") (⌘R)" + (canRunE2E ? ". E2E specs from the E2E menu." : "") }
+        if canRunE2E { return "Run every E2E spec with Cypress (⌘R)" }
+        return "Create an execution profile first"
     }
 
     @ViewBuilder
     private var status: some View {
-        if let run = session.currentRun {
+        if session.cypressRunIsLatest, let run = session.cypressRun {
+            CypressRunStatus(session: session, run: run)
+        } else if let run = session.currentRun {
             if run.isActive {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: DeckMetrics.spacingS) {
@@ -485,6 +621,71 @@ private struct RunBar: View {
     }
 }
 
+/// Run bar status of a Cypress run: spec progress, then the verdict.
+private struct CypressRunStatus: View {
+    let session: ProjectSession
+    let run: CypressRunState
+
+    var body: some View {
+        let outcomes = run.reported.compactMap { session.cypressResults[$0] }
+        let passed = outcomes.filter { $0.status == .passed }.count
+        let failed = outcomes.filter { $0.status == .failed }.count
+        let pending = outcomes.filter { $0.status == .pending }.count
+        HStack(spacing: DeckMetrics.spacingL) {
+            switch run.phase {
+            case .queued, .running:
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: DeckMetrics.spacingS) {
+                        ProgressView().controlSize(.small)
+                        Text(run.progress.map { "E2E · \($0.spec)" } ?? (run.phase == .queued ? "E2E · waiting for the run in progress" : "E2E · starting Cypress…"))
+                            .font(.body.weight(.semibold))
+                            .lineLimit(1)
+                        if let p = run.progress {
+                            Text("spec \(p.index) / \(p.total)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
+                    ProgressView(value: Double((run.progress?.index ?? 1) - 1), total: Double(max(run.progress?.total ?? 1, 1)))
+                        .progressViewStyle(.linear)
+                        .tint(failed == 0 ? Color.green : Color.red)
+                        .frame(maxWidth: 260)
+                }
+            case .finished(let status):
+                verdict(status)
+            }
+            HStack(spacing: 6) {
+                CountPill(passed, "passed", systemImage: "checkmark", color: .green)
+                if failed > 0 { CountPill(failed, "failed", systemImage: "xmark", color: .red) }
+                if pending > 0 { CountPill(pending, "pending", systemImage: "forward", color: .gray) }
+            }
+            if case .finished = run.phase {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("E2E · \(run.title)").font(.callout).lineLimit(1)
+                    Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+        }
+    }
+
+    private var caption: String {
+        var parts = ["Cypress"]
+        if let d = run.duration { parts.append(d.formatted(.units(allowed: [.minutes, .seconds], width: .narrow))) }
+        if let detail = run.detail { parts.append(detail) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func verdict(_ status: E2ERun.Status) -> some View {
+        let (text, color, symbol): (String, Color, String) = switch status {
+        case .passed: ("Passed", .green, "checkmark.circle.fill")
+        case .failed: ("Failed", .red, "xmark.circle.fill")
+        case .cancelled: ("Stopped", .gray, "stop.circle.fill")
+        case .couldNotRun: ("Could not run", .orange, "exclamationmark.triangle.fill")
+        }
+        return Label(text, systemImage: symbol)
+            .font(.title3.weight(.bold))
+            .foregroundStyle(color)
+    }
+}
+
 // MARK: - Tree rows
 
 /// One node and, when expanded, its children (recursive through AnyView).
@@ -507,7 +708,7 @@ private struct TestTreeRow: View {
             .tag(node.id)
         } else {
             TestNodeLabel(node: node, status: session.status(of: node),
-                          outcomes: node.test.flatMap { session.board.outcomes[$0.id] } ?? [])
+                          outcomes: node.test.map { session.outcomes(of: $0) } ?? [])
                 .tag(node.id)
         }
     }

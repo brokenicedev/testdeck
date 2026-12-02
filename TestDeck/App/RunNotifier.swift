@@ -28,6 +28,26 @@ enum RunNotifier {
         }
     }
 
+    static func cypressEnded(_ run: CypressRunState, status: E2ERun.Status, outcomes: [CypressOutcome], project: String) {
+        guard isEnabled, !NSApp.isActive, status != .cancelled else { return }
+        let passed = outcomes.filter { $0.status == .passed }.count
+        let failed = outcomes.filter { $0.status == .failed }.count
+        let body: String = switch status {
+        case .passed: "✓ \(passed) E2E tests passed"
+        case .failed: "✗ \(failed) failed, \(passed) passed"
+        default: "Cypress could not run: \(run.detail ?? "see the output")"
+        }
+        let id = run.id.uuidString, subtitle = "Cypress · " + run.title, sound = status != .passed
+        requestAuthorization {
+            let content = UNMutableNotificationContent()
+            content.title = project
+            content.subtitle = subtitle
+            content.body = body
+            if sound { content.sound = .default }
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+        }
+    }
+
     /// Text of the notification, nil when there is nothing to say (cancelled by the user).
     static func message(for run: TestRunState) -> String? {
         let passed = run.results.count(.passed)

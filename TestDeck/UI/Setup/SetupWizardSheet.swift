@@ -22,6 +22,7 @@ struct SetupWizardSheet: View {
     @State private var isApplying = false
     @State private var finished = false
     @State private var backupFolder: URL?
+    @State private var ranCypressExample = false
 
     private var report: DiscoveryReport? { session.report }
     private var hasRunner: Bool { report?.framework(.pest) != nil || report?.framework(.phpunit) != nil }
@@ -117,9 +118,21 @@ struct SetupWizardSheet: View {
 
     private var choose: some View {
         Form {
-            if report?.php == nil {
-                Section { Text("No composer.json: the wizard sets up PHP projects (JavaScript test tools come later).").foregroundStyle(.secondary) }
+            if report?.php != nil {
+                phpSections
             }
+            cypressSection
+            if report?.php != nil {
+                Section("Check") {
+                    Toggle("Add a diagnostic test and run it at the end", isOn: $options.diagnosticTest)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private var phpSections: some View {
             Section("Test framework") {
                 if hasRunner {
                     LabeledContent("Installed", value: [report?.framework(.pest).map { "Pest \($0.installedVersion ?? "")" },
@@ -167,11 +180,40 @@ struct SetupWizardSheet: View {
                     coverageDriverRow
                 }
             }
-            Section("Check") {
-                Toggle("Add a diagnostic test and run it at the end", isOn: $options.diagnosticTest)
+    }
+
+    @ViewBuilder
+    private var cypressSection: some View {
+        let manager = report?.node?.packageManager ?? .npm
+        Section {
+            if let cypress = report?.framework(.cypress) {
+                LabeledContent("Declared", value: "Cypress \(cypress.installedVersion ?? cypress.constraint ?? "")")
+                if cypress.binaryPresent {
+                    Text("Cypress is installed: its specs are in the Tests page.").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Toggle("Install the JavaScript dependencies (\(manager.installCommand))", isOn: $options.installNodeDependencies)
+                }
+            } else {
+                Toggle("Set up Cypress", isOn: $options.installCypress)
+                if options.installCypress {
+                    TextField("App address (baseUrl)", text: $options.cypressBaseURL, prompt: Text("http://localhost:8000"))
+                    Toggle("Add an example spec that opens the home page", isOn: $options.cypressExampleSpec)
+                    if options.cypressExampleSpec {
+                        Toggle("Run it at the end (the app must be running)", isOn: $options.runCypressExample)
+                    }
+                    if report?.isLaravel == true {
+                        Toggle("Show the steps for laracasts/cypress (login, factories, a separate database)", isOn: $options.laravelCypressHelpers)
+                    }
+                }
             }
+        } header: {
+            Text("E2E · Cypress")
+        } footer: {
+            Text(report?.framework(.cypress) == nil
+                 ? "Installed with \(manager.rawValue) on this Mac, where Cypress runs (also for projects that run PHP in Docker). The first install downloads the Cypress app."
+                 : "Commands run on this Mac with \(manager.rawValue).")
+                .font(.caption).foregroundStyle(.secondary)
         }
-        .formStyle(.grouped)
     }
 
     @ViewBuilder
@@ -267,6 +309,13 @@ struct SetupWizardSheet: View {
         let failed = states.values.contains { if case .failed = $0 { true } else { false } }
         if failed {
             NoticeBanner(tone: .error, message: "Stopped at the failing step. Files already changed have a backup; nothing after it was applied.")
+        } else if ranCypressExample, let run = session.cypressRun {
+            switch run.phase {
+            case .queued, .running: NoticeBanner(tone: .info, message: "Running the example spec with Cypress…")
+            case .finished(.passed): NoticeBanner(tone: .success, message: "Cypress works: the example spec passed. The specs are in the Tests page.")
+            case .finished:
+                NoticeBanner(tone: .warning, message: "The example spec did not pass. Is the app running at the baseUrl? The Tests page shows the error and the screenshot.")
+            }
         } else if let run = session.currentRun, run.title.contains("TestDeckDiagnosticTest") {
             switch run.status {
             case .passed: NoticeBanner(tone: .success, message: "The test environment works: the diagnostic test passed.")
@@ -325,6 +374,14 @@ struct SetupWizardSheet: View {
             }
         }
         await session.refresh()
+        if plan.contains(where: { $0.id == "cypress-example" }), options.runCypressExample {
+            do {
+                try await session.runCypress(specs: [CypressScaffold.exampleSpec], title: "Example spec")
+                ranCypressExample = true
+            } catch {
+                log.append("Could not run the example spec: \(error.localizedDescription)")
+            }
+        }
         if plan.contains(where: { $0.id == "diagnostic" }) {
             do {
                 try await session.run(.path("tests/Unit/TestDeckDiagnosticTest.php"))

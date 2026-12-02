@@ -51,9 +51,16 @@ struct ProjectDetailView: View {
         case loaded(GitSnapshot)
     }
 
+    /// Sections without content in this project (none at the moment).
+    private var hiddenSections: Set<ProjectSection> { [] }
+
+    /// The section shown: the chosen one, or Overview when it is hidden here. The choice is
+    /// kept for the projects where it exists.
+    private var visibleSection: ProjectSection { hiddenSections.contains(section) ? .overview : section }
+
     var body: some View {
         Group {
-            switch section {
+            switch visibleSection {
             case .overview: overview
             case .coverage:
                 VStack(alignment: .leading, spacing: 0) {
@@ -166,7 +173,7 @@ struct ProjectDetailView: View {
                                 Label("Configuration Wizard…", systemImage: "wand.and.stars")
                             }
                             .buttonStyle(.deckOutline(accent: DeckStyle.accent))
-                            .help("Install a test framework, set a safe test database, coverage and a diagnostic test")
+                            .help("Install a test framework or Cypress, set a safe test database, coverage and a diagnostic test")
                         }
                         .padding(.top, DeckMetrics.spacingS)
                         ProblemsSection(issues: report.issues)
@@ -261,7 +268,7 @@ struct ProjectDetailView: View {
                     .disabled(!project.folderExists)
                 }
             }
-            SectionTabs(selection: $section)
+            SectionTabs(selection: Binding(get: { visibleSection }, set: { section = $0 }), hidden: hiddenSections)
                 .padding(.top, DeckMetrics.spacingXS)
         }
     }

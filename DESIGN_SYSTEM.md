@@ -139,7 +139,7 @@ Il tema Hackerman applica `.fontDesign(.monospaced)` ovunque, come in LaraDeck.
 - **Niente larghezze massime fisse** sulle pagine: card e griglie si adattano alla finestra (griglie `.adaptive`).
 - **Le sezioni del progetto sono tab dentro la pagina** (`SectionTabs`, sotto il nome del progetto, ⌘1…⌘6), non nella toolbar: con l'Inspector aperto macOS ricentra gli elementi `.principal` e il selettore si sposta. L'intestazione (nome e tab) resta fissa e scorre solo il contenuto.
 - I tag di `List(selection:)` con selezione opzionale devono essere **non opzionali**. Da macOS 15 SwiftUI li incapsula da solo, e un tag opzionale diventa `T??` e non seleziona nulla.
-- **Niente `fixedSize(vertical)` su testo che va a capo dentro un contenitore a larghezza flessibile con `Spacer`** (card a tutta larghezza): SwiftUI può oscillare all'infinito tra due misure e la finestra resta vuota (step 18, pagina Quality). Usare `.frame(maxWidth: .infinity, alignment: .leading)` sul testo e, se serve, `lineLimit`.
+- **Niente `fixedSize(vertical)` su testo che va a capo dentro un contenitore a larghezza flessibile con `Spacer`** (card a tutta larghezza): SwiftUI può oscillare all'infinito tra due misure e la finestra resta vuota (step 18, pagina Quality). Usare `.frame(maxWidth: .infinity, alignment: .leading)` sul testo e, se serve, `lineLimit`. Corretto anche in `NoticeBanner` (DeckKit): con un messaggio lungo bloccava la tab E2E.
 
 ## 6. Scorciatoie (iniziali)
 

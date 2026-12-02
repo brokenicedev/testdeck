@@ -24,6 +24,7 @@ final class AppState {
     let configurationStore: RunConfigurationStore?
     let coverageStore: CoverageStore?
     let qualityStore: QualityStore?
+    let e2eStore: E2EStore?
     let runtime = RuntimeResolver.shared
     let engine = ExecutionEngine()
 
@@ -46,6 +47,7 @@ final class AppState {
         var configurations: RunConfigurationStore?
         var coverage: CoverageStore?
         var quality: QualityStore?
+        var e2e: E2EStore?
         do {
             try paths.prepare()
             let database = try AppDatabase.open(at: paths.database)
@@ -55,6 +57,7 @@ final class AppState {
             configurations = RunConfigurationStore(database: database)
             coverage = CoverageStore(database: database)
             quality = QualityStore(database: database)
+            e2e = E2EStore(database: database)
         } catch {
             startupError = "TestDeck cannot open its data in \(paths.root.path): \(error.localizedDescription)"
         }
@@ -64,6 +67,7 @@ final class AppState {
         configurationStore = configurations
         coverageStore = coverage
         qualityStore = quality
+        e2eStore = e2e
         if let store { observe(store) }
     }
 
@@ -144,7 +148,7 @@ final class AppState {
         let id = project.id ?? 0
         if let existing = sessions[id] { return existing }
         let session = ProjectSession(project: project, profileStore: profileStore, historyStore: historyStore,
-                                     configurationStore: configurationStore, coverageStore: coverageStore, qualityStore: qualityStore,
+                                     configurationStore: configurationStore, coverageStore: coverageStore, qualityStore: qualityStore, e2eStore: e2eStore,
                                      runtime: runtime, engine: engine, paths: paths)
         session.onWatchingChanged = { [weak self] on in
             if on { self?.watchingProjects.insert(id) } else { self?.watchingProjects.remove(id) }

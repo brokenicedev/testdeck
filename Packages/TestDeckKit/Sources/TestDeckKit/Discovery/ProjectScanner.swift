@@ -71,7 +71,8 @@ public enum ProjectScanner {
         let envFiles = ((try? fm.contentsOfDirectory(atPath: root.path)) ?? [])
             .filter { $0 == ".env" || $0.hasPrefix(".env.") }
             .sorted()
-        let environment = EnvironmentInfo(envFiles: envFiles)
+        var environment = EnvironmentInfo(envFiles: envFiles)
+        environment.appURL = EnvFile.load(root.appendingPathComponent(".env"))?["APP_URL"].flatMap { $0.isEmpty ? nil : $0 }
 
         let testDatabase = isLaravel ? resolveTestDatabase(root: root, phpunit: phpunit, environment: environment,
                                                            laravelVersion: php?.laravelVersion) : nil

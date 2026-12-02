@@ -189,6 +189,29 @@ public final class AppDatabase: Sendable {
             try db.create(index: "quality_run_project", on: "quality_run", columns: ["projectId", "tool", "startedAt"])
         }
 
+        migrator.registerMigration("v7_e2e") { db in
+            try db.create(table: "e2e_run") { t in
+                t.primaryKey("id", .text)                        // UUID
+                t.column("projectId", .integer).notNull().references("project", onDelete: .cascade)
+                t.column("framework", .text).notNull()           // "cypress"
+                t.column("scopeTitle", .text).notNull()
+                t.column("specs", .jsonText)                     // nil = all specs
+                t.column("startedAt", .datetime).notNull()
+                t.column("durationMs", .double)
+                t.column("status", .text).notNull()              // passed / failed / cancelled / couldNotRun
+                t.column("detail", .text)
+                t.column("total", .integer).notNull()
+                t.column("passed", .integer).notNull()
+                t.column("failed", .integer).notNull()
+                t.column("pending", .integer).notNull()
+                t.column("gitBranch", .text)
+                t.column("gitSha", .text)
+                t.column("command", .text).notNull()
+                t.column("outcomes", .jsonText).notNull()        // [CypressOutcome]
+            }
+            try db.create(index: "e2e_run_project", on: "e2e_run", columns: ["projectId", "framework", "startedAt"])
+        }
+
         return migrator
     }
 }
