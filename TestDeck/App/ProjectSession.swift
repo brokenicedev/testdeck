@@ -1,0 +1,464 @@
+import DeckGit
+import DeckProcess
+import Foundation
+import Observation
+import TestDeckKit
+
+/// Per-project state shared by the project's pages: discovery report, test catalog,
+/// execution profiles and their last validation. Scans only read files; validation runs
+/// the profile's PHP / Docker with a probe that never loads project code.
+@MainActor
+@Observable
+final class ProjectSession {
+    let projectID: Int64
+    private(set) var root: URL
+    private(set) var report: DiscoveryReport?
+    private(set) var catalog: TestCatalog?
+    /// Tests that reset or wipe the database (RefreshDatabase…), for the database guard.
+    private(set) var databaseUsage: DatabaseUsage?
+    /// Packages symlinked into vendor/ (their real paths appear in reports).
+    private(set) var vendorLinks: [PathMapper.Link] = []
+    private(set) var isScanning = false
+    private(set) var lastScan: Date?
+
+    private(set) var profiles: [ExecutionProfile] = []
+    private(set) var validations: [Int64: ValidationResult] = [:]
+    private(set) var validating: Set<Int64> = []
+
+    /// Runs started in this session, newest last (persisted history arrives in step 11).
+    private(set) var runs: [TestRunState] = []
+    var currentRun: TestRunState? { runs.last }
+    var isRunning: Bool { runs.contains { $0.isActive } }
+    /// A run waiting for the user to confirm a dangerous database configuration.
+    var pendingConfirmation: PendingRun?
+
+    /// What to run: one scope, or a saved configuration.
+    enum RunTarget {
+        case scope(RunScope)
+        case configuration(RunConfiguration)
+    }
+
+    struct PendingRun: Identifiable {
+        let id = UUID()
+        let target: RunTarget
+        var coverage = false
+        let verdict: DatabaseGuard.Verdict
+        let profile: ExecutionProfile
+    }
+
+    /// Saved run configurations of the project.
+    private(set) var configurations: [RunConfiguration] = []
+
+    /// Latest known status / outcomes of each test, across this session's runs.
+    private(set) var board = TestStatusBoard()
+
+    /// Status of a tree node: its own (test) or the aggregate of its tests (containers).
+    func status(of node: TestTreeNode) -> TestStatus {
+        if let test = node.test { return board[test.id] }
+        return board.status(of: node.tests)
+    }
+
+    /// Root as the last run's process saw it, to map stack frames back to local files.
+    var processRoot: String { currentRun?.processRoot ?? root.path }
+
+    /// Maps reported paths (container paths, symlinked packages) to project paths.
+    var pathMapper: PathMapper { PathMapper(processRoot: processRoot, localRoot: root.path, links: vendorLinks) }
+
+    /// Tests whose latest result is failed or error.
+    var failedTests: [DiscoveredTest] {
+        board.failed(in: catalog?.suites.flatMap(\.tests) ?? [])
+    }
+
+    @ObservationIgnored private let cache = TestDiscoveryCache()
+    @ObservationIgnored private let profileStore: ProfileStore?
+    @ObservationIgnored private let runtime: RuntimeResolver
+    @ObservationIgnored private var observation: Task<Void, Never>?
+    @ObservationIgnored private let engine: ExecutionEngine
+    @ObservationIgnored private let paths: AppPaths
+    @ObservationIgnored let historyStore: HistoryStore?
+    @ObservationIgnored let configurationStore: RunConfigurationStore?
+    @ObservationIgnored let coverageStore: CoverageStore?
+    @ObservationIgnored private var coverageObservation: Task<Void, Never>?
+    /// Stored coverage reports, newest first.
+    private(set) var coverageSummaries: [CoverageSummary] = []
+    @ObservationIgnored private var configurationObservation: Task<Void, Never>?
+
+    /// Runs kept per project (Settings › General).
+    static let keepRunsKey = "historyKeepRuns"
+
+    init(project: Project, profileStore: ProfileStore?, historyStore: HistoryStore?, configurationStore: RunConfigurationStore?,
+         coverageStore: CoverageStore?, runtime: RuntimeResolver, engine: ExecutionEngine, paths: AppPaths) {
+        projectID = project.id ?? 0
+        root = project.url
+        self.profileStore = profileStore
+        self.historyStore = historyStore
+        self.configurationStore = configurationStore
+        self.coverageStore = coverageStore
+        self.runtime = runtime
+        self.engine = engine
+        self.paths = paths
+        if let profileStore {
+            let id = projectID
+            observation = Task { [weak self] in
+                let values = profileStore.observeProfiles(projectId: id)
+                do {
+                    for try await profiles in values { self?.profiles = profiles }
+                } catch {}
+            }
+        }
+        restoreFromHistory()
+        if let coverageStore {
+            let id = projectID
+            coverageObservation = Task { [weak self] in
+                do {
+                    for try await list in coverageStore.observeSummaries(projectId: id) { self?.coverageSummaries = list }
+                } catch {}
+            }
+        }
+        if let configurationStore {
+            let id = projectID
+            configurationObservation = Task { [weak self] in
+                do {
+                    for try await list in configurationStore.observe(projectId: id) { self?.configurations = list }
+                } catch {}
+            }
+        }
+    }
+
+    deinit {
+        observation?.cancel()
+        configurationObservation?.cancel()
+        coverageObservation?.cancel()
+    }
+
+    /// Last known result of every test, so statuses and "Run Failed" survive a restart.
+    private func restoreFromHistory() {
+        guard board.isEmpty, let latest = try? historyStore?.latestOutcomes(projectId: projectID), !latest.isEmpty else { return }
+        board.restore(latest)
+    }
+
+    var defaultProfile: ExecutionProfile? { profiles.first(where: \.isDefault) ?? profiles.first }
+
+    /// Re-reads the project. `ifOlderThan` skips the scan when the last one is recent
+    /// (used when the app becomes active).
+    func refresh(ifOlderThan interval: TimeInterval? = nil) async {
+        if let interval, let lastScan, Date().timeIntervalSince(lastScan) < interval { return }
+        guard !isScanning, FileManager.default.fileExists(atPath: root.path) else { return }
+        isScanning = true
+        let root = root
+        let cache = cache
+        let (report, catalog, usage, links) = await Task.detached(priority: .userInitiated) {
+            let report = ProjectScanner.scan(root)
+            let catalog = TestDiscovery.discover(root: root, report: report, cache: cache)
+            return (report, catalog, DatabaseUsageScanner.scan(root: root, catalog: catalog), PathMapper.vendorLinks(in: root))
+        }.value
+        vendorLinks = links
+        self.report = report
+        self.catalog = catalog
+        databaseUsage = usage
+        lastScan = Date()
+        isScanning = false
+        await addSuggestedProfilesIfNeeded(report)
+    }
+
+    /// First time a project is scanned: create the environments TestDeck can see
+    /// (Sail / Compose / local PHP). The user can edit or delete them.
+    private func addSuggestedProfilesIfNeeded(_ report: DiscoveryReport) async {
+        guard let profileStore, (try? profileStore.profiles(projectId: projectID))?.isEmpty == true else { return }
+        let php = await runtime.resolve("php")
+        let suggestions = ProfileSuggestions.suggest(for: report, projectId: projectID, root: root, localPHP: php)
+        _ = try? profileStore.insertSuggestionsIfEmpty(suggestions, projectId: projectID)
+    }
+
+    // MARK: Profiles
+
+    func save(_ profile: ExecutionProfile) throws {
+        guard let profileStore else { return }
+        let saved = try profileStore.save(profile)
+        if let id = saved.id { validations[id] = nil }
+    }
+
+    func makeDefault(_ profile: ExecutionProfile) throws {
+        guard let id = profile.id else { return }
+        try profileStore?.makeDefault(id)
+    }
+
+    func delete(_ profile: ExecutionProfile) throws {
+        guard let id = profile.id else { return }
+        try profileStore?.delete(id)
+        validations[id] = nil
+    }
+
+    func commandBuilder(for profile: ExecutionProfile) async -> CommandBuilder {
+        CommandBuilder(root: root, profile: profile, dockerPath: await runtime.resolve("docker"),
+                       baseEnvironment: await runtime.loginShellEnvironment())
+    }
+
+    func validate(_ profile: ExecutionProfile) async {
+        guard let id = profile.id, !validating.contains(id) else { return }
+        validating.insert(id)
+        let result = await EnvironmentValidator.validate(
+            profile: profile, root: root, report: report,
+            dockerPath: await runtime.resolve("docker"), baseEnvironment: await runtime.loginShellEnvironment())
+        validations[id] = result
+        validating.remove(id)
+    }
+
+    // MARK: Running tests
+
+    enum RunError: LocalizedError {
+        case notScanned, noRunner, noProfile
+        var errorDescription: String? {
+            switch self {
+            case .notScanned: "The project has not been scanned yet."
+            case .noRunner: "No PHP test framework is installed in this project."
+            case .noProfile: "There is no execution profile. Create one in Environments."
+            }
+        }
+    }
+
+    /// Starts (or queues) a run with the default profile. Returns without running when the
+    /// database guard needs a confirmation: `pendingConfirmation` is set instead.
+    func run(_ scope: RunScope, coverage: Bool = false, confirmed: Bool = false, profile chosen: ExecutionProfile? = nil) async throws {
+        try await start(.scope(scope), coverage: coverage, confirmed: confirmed, profile: chosen)
+    }
+
+    func run(configuration: RunConfiguration, confirmed: Bool = false) async throws {
+        try await start(.configuration(configuration), coverage: configuration.collectCoverage, confirmed: confirmed, profile: nil)
+    }
+
+    /// Runs what was waiting for the database confirmation.
+    func confirm(_ pending: PendingRun) async throws {
+        pendingConfirmation = nil
+        try await start(pending.target, coverage: pending.coverage, confirmed: true, profile: pending.profile)
+    }
+
+    private func start(_ target: RunTarget, coverage: Bool, confirmed: Bool, profile chosen: ExecutionProfile?) async throws {
+        guard let report else { throw RunError.notScanned }
+        guard let runner = FrameworkRegistry.phpRunner(for: report), let binary = runner.kind.binary else { throw RunError.noRunner }
+
+        // Steps, title and profile of the run.
+        let plan: [RunConfiguration.Step]
+        let title: String
+        var profile = chosen
+        var configuration: RunConfiguration?
+        var stopOnFailure = false
+        switch target {
+        case .scope(let scope):
+            plan = [RunConfiguration.Step(scope: scope)]
+            title = scope.title
+        case .configuration(let c):
+            plan = c.steps
+            title = c.name
+            configuration = c
+            stopOnFailure = c.stopOnFailure
+            if profile == nil { profile = profiles.first { $0.id == c.profileId } }
+        }
+        guard !plan.isEmpty else { return }
+        guard let profile = profile ?? defaultProfile else { throw RunError.noProfile }
+
+        // Files of the tests about to run: destructive traits only count where they apply.
+        let allTests = catalog?.suites.flatMap(\.tests) ?? []
+        let scopeFiles: Set<String>? = plan.contains { $0.scope == .all } ? nil : {
+            let ids = Set(plan.flatMap { $0.scope.testIDs(in: catalog) })
+            return Set(allTests.filter { ids.contains($0.id) }.map(\.file))
+        }()
+        let verdict = DatabaseGuard.evaluate(report: report, profile: profile, root: root,
+                                             usage: databaseUsage, scopeFiles: scopeFiles)
+        if verdict.level == .danger, !confirmed, !isConfirmed(verdict) {
+            pendingConfirmation = PendingRun(target: target, coverage: coverage, verdict: verdict, profile: profile)
+            return
+        }
+        if confirmed { rememberConfirmation(verdict) }
+
+        // Coverage: Xdebug only collects it in "coverage" mode (PCOV ignores the variable).
+        var runProfile = profile
+        if coverage, runProfile.environment["XDEBUG_MODE"] == nil { runProfile.environment["XDEBUG_MODE"] = "coverage" }
+        let builder = await commandBuilder(for: runProfile)
+        let id = UUID()
+        var steps: [RunJob.Step] = []
+        var commands: [String] = []
+        for (index, step) in plan.enumerated() {
+            let tracked = try builder.trackedTool(
+                binary, PHPRunArguments.arguments(for: step.scope, runner: runner.kind) + step.extraArguments + PHPRunArguments.reporting
+                    + (coverage ? PHPRunArguments.coverage : []),
+                owner: "project\(projectID)", runID: "\(id.uuidString)-\(index)")
+            if index == 0, let cleanup = tracked.cleanupOrphans {
+                // Runs of one project never overlap, so any test process of this project still alive
+                // in the container is an orphan (e.g. from a TestDeck version that could not stop it).
+                steps.append(RunJob.Step(role: .pre, spec: cleanup, isHousekeeping: true))
+            }
+            if index == 0 { steps += try profile.preCommands.map { RunJob.Step(role: .pre, spec: try builder.shell($0)) } }
+            let label = plan.count > 1 ? "Step \(index + 1)/\(plan.count) · \(step.title)" : nil
+            steps.append(RunJob.Step(role: .main, spec: tracked.run, stop: tracked.stop, label: label))
+            commands.append(tracked.run.commandLine)
+        }
+        steps += try profile.postCommands.map { RunJob.Step(role: .post, spec: try builder.shell($0)) }
+
+        let directory = paths.runDirectory(id)
+        let matcher = ResultMatcher(catalog: catalog, projectPath: builder.projectPath,
+                                    paths: PathMapper(processRoot: builder.projectPath, localRoot: root.path, links: vendorLinks))
+        var seen = Set<String>()
+        let planned = plan.flatMap { $0.scope.testIDs(in: catalog) }.filter { seen.insert($0).inserted }
+        let scope = plan.count == 1 ? plan[0].scope : .tests([])
+        let run = TestRunState(id: id, scope: scope, title: title, profileName: profile.name,
+                               commandLine: commands.joined(separator: "\n"), outputDirectory: directory,
+                               matcher: matcher, plannedCount: planned.count, configuration: configuration,
+                               collectsCoverage: coverage)
+        run.onResults = { [weak self, weak run] results, over in
+            self?.board.merge(results, runIsOver: over)
+            if over, let run { self?.saveToHistory(run, profile: profile) }
+        }
+        runs.append(run)
+        board.markQueued(planned)
+        if runs.count > 20 { runs.removeFirst(runs.count - 20) }
+        if verdict.level != .safe {
+            for reason in verdict.reasons { run.appendInfo("⚠︎ \(reason)") }
+        }
+        try? (steps.map { "[\($0.role.rawValue)] \($0.spec.commandLine)" }.joined(separator: "\n") + "\n")
+            .write(to: directory.appendingPathComponent("command.txt"), atomically: true, encoding: .utf8)
+
+        let root = root
+        Task { run.git = await GitService.resolved(using: self.runtime).snapshot(at: root.path) }
+        await engine.submit(RunJob(id: id, resourceKey: "project-\(projectID)", steps: steps, stopOnFailure: stopOnFailure),
+                            handler: run.collector.handler)
+    }
+
+    // MARK: Configurations
+
+    func saveConfiguration(_ c: RunConfiguration) throws {
+        try configurationStore?.save(c)
+    }
+
+    func duplicateConfiguration(_ c: RunConfiguration) throws {
+        try configurationStore?.duplicate(c)
+    }
+
+    func deleteConfiguration(_ c: RunConfiguration) throws {
+        if let id = c.id { try configurationStore?.delete(id) }
+    }
+
+    func exportConfiguration(_ c: RunConfiguration) throws -> Data {
+        try RunConfigurationStore.export(c, profiles: profiles)
+    }
+
+    func importConfiguration(_ data: Data) throws {
+        try configurationStore?.importConfiguration(data, projectId: projectID, profiles: profiles)
+    }
+
+    private func saveToHistory(_ run: TestRunState, profile: ExecutionProfile) {
+        guard let historyStore else { return }
+        let (status, detail, exitCode) = RunRecord.status(from: run.status)
+        let ms = run.duration.map { Double($0.components.seconds) * 1000 + Double($0.components.attoseconds) / 1e15 }
+        let outcomes = run.results.outcomes
+        let record = RunRecord(id: run.id.uuidString, projectId: projectID, profileId: profile.id, profileName: profile.name,
+                               scope: run.scope, status: status, statusDetail: detail, exitCode: exitCode,
+                               startedAt: run.startedAt, finishedAt: run.finishedAt, durationMs: ms, command: run.commandLine,
+                               gitBranch: run.git?.branch, gitSha: run.git?.sha, gitDirty: run.git?.isDirty,
+                               outcomes: outcomes, outputDirectory: run.outputDirectory.path,
+                               configurationId: run.configuration?.id, configurationName: run.configuration?.name,
+                               scopeTitle: run.title)
+        let keep = UserDefaults.standard.object(forKey: Self.keepRunsKey) as? Int ?? 200
+        do {
+            let removed = try historyStore.save(record, outcomes: outcomes, keepRuns: keep)
+            Self.removeOutputFolders(removed, under: paths.runs)
+        } catch {
+            run.appendInfo("Could not save this run to the history: \(error.localizedDescription)")
+            return
+        }
+        guard run.collectsCoverage else { return }
+        if let report = run.coverage {
+            let driver = profile.id.flatMap { validations[$0]?.coverageDrivers.first }
+            do {
+                try coverageStore?.save(report, runId: run.id.uuidString, projectId: projectID, driver: driver)
+            } catch {
+                run.appendInfo("Could not save the coverage report: \(error.localizedDescription)")
+            }
+        } else if case .cancelled = run.status {
+        } else {
+            let hasSource = !(report?.phpunit?.sourceIncludes.isEmpty ?? true)
+            let reason = hasSource
+                ? "No coverage report: the PHP of “\(profile.name)” has no coverage driver. Install PCOV or Xdebug (Environments › Validate shows which one is loaded)."
+                : "No coverage report: phpunit.xml has no <source><include> section listing the code to measure (e.g. <directory>app</directory>)."
+            run.coverageProblem = reason
+            run.appendInfo(reason)
+        }
+    }
+
+    // MARK: Setup wizard
+
+    enum SetupError: LocalizedError {
+        case noProfile, composerNotFound
+        var errorDescription: String? {
+            switch self {
+            case .noProfile: "There is no execution profile to run the command with. Create one in Environments."
+            case .composerNotFound: "Composer was not found. Install it (brew install composer) or set its path in Settings."
+            }
+        }
+    }
+
+    /// Process for a wizard command, run in the default profile's environment.
+    func setupCommandSpec(_ arguments: [String]) async throws -> ProcessSpec {
+        guard let profile = defaultProfile else { throw SetupError.noProfile }
+        let builder = await commandBuilder(for: profile)
+        if let first = arguments.first, first.hasPrefix("vendor/bin/") {
+            return try builder.tool(first, Array(arguments.dropFirst()), timeout: .seconds(300))
+        }
+        var local: String?
+        if arguments.first == "composer", !profile.kind.usesDocker {
+            guard let composer = await runtime.resolve("composer") else { throw SetupError.composerNotFound }
+            local = composer
+        }
+        return try builder.projectCommand(arguments, localExecutable: local)
+    }
+
+    var backupDirectory: URL {
+        paths.backups.appendingPathComponent("project\(projectID)", isDirectory: true)
+            .appendingPathComponent(ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-"), isDirectory: true)
+    }
+
+    // MARK: Coverage
+
+    func coverageReport(_ summary: CoverageSummary) -> CoverageReport? {
+        guard var report = try? coverageStore?.report(for: summary) else { return nil }
+        // Reports stored before packages in vendor/ were mapped keep absolute paths: map them now.
+        let mapper = PathMapper(processRoot: defaultProfile?.containerPath ?? processRoot, localRoot: root.path, links: vendorLinks)
+        report.files = report.files.map { f in
+            var f = f
+            if f.path.hasPrefix("/"), let rel = mapper.relative(f.path) { f.path = rel }
+            return f
+        }
+        return report
+    }
+
+    /// Deletes raw output folders, only inside TestDeck's own Runs folder.
+    static func removeOutputFolders(_ folders: [String], under runs: URL) {
+        let base = runs.standardizedFileURL.path + "/"
+        for folder in folders where URL(fileURLWithPath: folder).standardizedFileURL.path.hasPrefix(base) {
+            try? FileManager.default.removeItem(atPath: folder)
+        }
+    }
+
+    func stop() async {
+        for run in runs where run.isActive { await engine.cancel(run.id) }
+    }
+
+    private var confirmationKey: String { "databaseGuardConfirmed.\(projectID)" }
+
+    private func isConfirmed(_ verdict: DatabaseGuard.Verdict) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: confirmationKey) ?? []).contains(verdict.fingerprint)
+    }
+
+    /// The confirmation is tied to this exact configuration: if the database settings change,
+    /// TestDeck asks again.
+    private func rememberConfirmation(_ verdict: DatabaseGuard.Verdict) {
+        var list = UserDefaults.standard.stringArray(forKey: confirmationKey) ?? []
+        if !list.contains(verdict.fingerprint) { list.append(verdict.fingerprint) }
+        UserDefaults.standard.set(list, forKey: confirmationKey)
+    }
+
+    func phpInstallations() async -> [PHPInstallation] {
+        let path = await runtime.loginShellEnvironment()["PATH"]
+        return await Task.detached { PHPLocator.installations(loginPATH: path) }.value
+    }
+}

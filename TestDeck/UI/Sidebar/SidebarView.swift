@@ -1,0 +1,130 @@
+import DeckDesign
+import SwiftUI
+import TestDeckKit
+
+/// Sidebar: native `List` with collapsible sections and search, as in LaraDeck's `SidebarView`.
+/// Sections: Favorites, user groups, then ungrouped projects. A favorite is listed only under
+/// Favorites, so each project appears once.
+struct SidebarView: View {
+    @Binding var selection: Int64?
+    @Environment(AppState.self) private var appState
+    @State private var search = ""
+    @State private var nameEdit: NameEditTarget?
+    @State private var removing: Project?
+    @AppStorage("sidebarCollapsedSections") private var collapsedStorage = ""
+
+    var body: some View {
+        let library = appState.library
+        List(selection: $selection) {
+            if library.projects.isEmpty {
+                Section("Projects") {
+                    Text("No projects yet")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                let favorites = filtered(library.favorites)
+                if !favorites.isEmpty {
+                    section("Favorites", key: "favorites", projects: favorites)
+                }
+                ForEach(library.groups) { group in
+                    section(group.name, key: "group-\(group.id ?? 0)", projects: filtered(library.projects(in: group).filter { !$0.isFavorite }), group: group)
+                }
+                let ungrouped = filtered(library.ungrouped.filter { !$0.isFavorite })
+                if !ungrouped.isEmpty || library.groups.isEmpty {
+                    section(library.groups.isEmpty ? "Projects" : "Ungrouped", key: "ungrouped", projects: ungrouped)
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .searchable(text: $search, placement: .sidebar, prompt: "Search projects")
+        .toolbar {
+            ToolbarItem {
+                Menu {
+                    Button("Add Project…") { appState.chooseAndAddProjects() }
+                    Button("New Group…") { nameEdit = .newGroup(moving: nil) }
+                } label: {
+                    Label("Add", systemImage: "plus")
+                }
+                .help("Add a project or a group")
+            }
+        }
+        .projectEditing(nameEdit: $nameEdit, removing: $removing, appState: appState)
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, key: String, projects: [Project], group: ProjectGroup? = nil) -> some View {
+        Section(isExpanded: expansion(key)) {
+            ForEach(projects) { project in
+                ProjectRow(project: project)
+                    // Non-optional tag: the selection is `Int64?` and SwiftUI wraps tags into an
+                    // optional itself; an `Int64?` tag would become `Int64??` and never match,
+                    // so clicking a project would select nothing. Saved projects always have an id.
+                    .tag(project.id ?? -1)
+                    .contextMenu {
+                        ProjectContextMenu(project: project, nameEdit: $nameEdit, removing: $removing)
+                    }
+            }
+            if projects.isEmpty {
+                Text(search.isEmpty ? "Empty" : "No matches")
+                    .font(.callout)
+                    .foregroundStyle(.tertiary)
+            }
+        } header: {
+            Text(title)
+                .contextMenu {
+                    if let group, let id = group.id {
+                        Button("Rename Group…") { nameEdit = .renameGroup(group) }
+                        Button("Delete Group", role: .destructive) {
+                            appState.perform { try $0.deleteGroup(id) }
+                        }
+                    }
+                }
+        }
+    }
+
+    private func filtered(_ projects: [Project]) -> [Project] {
+        projects.filter { $0.name.matchesFilter(search) || $0.path.matchesFilter(search) }
+    }
+
+    private func expansion(_ key: String) -> Binding<Bool> {
+        Binding {
+            !collapsedStorage.split(separator: ",").contains(Substring(key))
+        } set: { expanded in
+            var keys = Set(collapsedStorage.split(separator: ",").map(String.init))
+            if expanded { keys.remove(key) } else { keys.insert(key) }
+            collapsedStorage = keys.sorted().joined(separator: ",")
+        }
+    }
+}
+
+/// Sidebar row: folder icon (project color), name, abbreviated path; a warning when the
+/// folder no longer exists.
+struct ProjectRow: View {
+    let project: Project
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: project.folderExists ? "folder.fill" : "questionmark.folder")
+                .foregroundStyle(project.colorHex.map { Color(hex: $0) } ?? DeckStyle.accent)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(project.name)
+                    .lineLimit(1)
+                Text((project.path as NSString).abbreviatingWithTildeInPath)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            if !project.folderExists {
+                Spacer(minLength: 0)
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .help("Folder not found")
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+}

@@ -1,0 +1,76 @@
+# TestDeck – Roadmap
+
+Sviluppo a piccoli step. Ogni step compila, ha i suoi test e si verifica a mano prima di passare al successivo (vedi DEVELOPMENT_GUIDELINES.md §4).
+
+**Fuori scope per ora**: MCP server, funzioni AI, coding agent, integrazioni CI/CD.
+
+## Fase 0 – Analisi e documentazione
+- [x] **Step 0** – Analisi di LaraDeck e AgentDeck; ARCHITECTURE, DESIGN_SYSTEM, FRAMEWORK_DRIVERS, DATA_MODEL, DEVELOPMENT_GUIDELINES, ROADMAP.
+
+## Fase 1 – MVP
+
+| Step | Contenuto | Verifica |
+|---|---|---|
+| [x] 1 | **DeckKit/DeckDesign**: porting del tema LaraDeck, token, componenti, colori degli stati test | `swift build`, preview light/dark |
+| [x] 2 | **DeckKit/DeckProcess + DeckGit**: `ProcessRunner` (AsyncStream, process group, cancel, timeout), `RuntimeResolver`, `GitService` | test con script e repo temporanei |
+| [x] 3 | **Scheletro app**: xcodeproj, TestDeckKit, AppState, NavigationSplitView, Settings › Appearance | l'app si avvia e i temi funzionano |
+| [x] 4 | **GRDB + progetti**: AppDatabase, migrazioni, aggiunta (panel e drag and drop), preferiti, gruppi, ricerca, Finder/Terminale/IDE, branch git | test DB; i progetti persistono |
+| [x] 5 | **Project Discovery** (sola lettura) + pagina Overview con i problemi | fixture + 2-3 progetti reali |
+| [x] 6 | **Driver PHPUnit/Pest** + **Test Explorer** statico | fixture PHPUnit 10/11, Pest 2/3 |
+| [x] 7 | **Execution Profile**: locale, Herd, Valet, Compose, Sail + Validate | test del command builder |
+| [x] 8 | **ExecutionEngine** + Console, Run e Stop | stop che uccide tutto il gruppo di processi |
+| [x] 9 | **TeamCity + JUnit parser**, stati live nell'albero | fixture di output reali |
+| [x] 10 | **Inspector**: errore, stack trace, diff, apertura nell'IDE alla riga | test fallito → riga giusta |
+| [x] 11 | **Storico** + **Run Failed** persistente + regressioni rispetto al run precedente | Run Failed esegue solo i falliti |
+| [x] 12 | **Run Configurations**: più passi (tutto, suite, cartella o file, gruppo, test), stop al primo fallimento, profilo, argomenti extra, duplica, export/import JSON | round-trip |
+| [x] 13 | **DatabaseGuard** completo: trait distruttivi per ambito, host (locale, container, rete, esterno), nomi da produzione, APP_ENV, pannello di conferma, verifica nel Validate | fixture sicure e pericolose + 3 progetti reali |
+| [x] 14 | **Coverage**: Clover/Cobertura su stderr, Xdebug/PCOV, locale e container, soglia, andamento, regressioni per file, sorgente colorato | fixture + progetto reale |
+| [x] 15 | **Dashboard** nell'Overview: 8 KPI (ultimo run completo separato dai parziali), 7 grafici Swift Charts, test più lenti e più instabili | coerente con lo storico |
+| [x] 16 | **Configuration Wizard**: framework (Pest/PHPUnit via Composer), autoload di tests/, DB di test in phpunit.xml (SQLite in memoria o dedicato), `<source>` per la coverage, driver di coverage (istruzioni), test diagnostico. Diff, comandi, conferma, backup | progetto senza test → primo test verde |
+
+Chiusura MVP: verifica dei 17 criteri di accettazione della specifica (§33).
+
+### Criteri di accettazione MVP (§33)
+| # | Criterio | Dove |
+|---|---|---|
+| 1 | Importare un progetto Laravel | Sidebar: Add Project, ⌘O, drag and drop |
+| 2 | Riconoscere PHPUnit/Pest | Discovery (Overview), driver |
+| 3 | Identificare i test | Test Explorer (discovery statica, symlink inclusi) |
+| 4 | Ambiente locale o Docker | Environments: Local, Herd, Valet, Compose, Sail, container |
+| 5 | Eseguire un singolo test | Run dal menu contestuale e dall'Inspector |
+| 6 | Eseguire una suite | Run sulla suite, Run All, configurazioni |
+| 7 | Risultati durante e dopo | TeamCity in diretta, poi JUnit; albero, barra di esecuzione, console |
+| 8 | Errori e stack trace | Inspector: messaggio, diff, stack cliccabile |
+| 9 | Aprire il codice nell'IDE | Doppio clic, Inspector, stack, coverage (alla riga) |
+| 10 | Rieseguire solo i falliti | Run Failed (⇧⌘R), anche dopo un riavvio |
+| 11 | Storico | History: filtri, dettaglio, regressioni, Run Again |
+| 12 | Report di coverage | Coverage: totali, soglia, andamento, file, sorgente |
+| 13 | Configurazione salvata | Configurations: passi, export/import |
+| 14 | Problemi di configurazione | Overview › Problems, Validate, controllo DB |
+| 15 | Wizard | Configuration Wizard |
+| 16 | Interrompere un run | Stop: gruppo di processi in locale, processo nel container in Docker |
+| 17 | Più progetti | Sidebar, gruppi, una sessione per progetto, run in parallelo tra progetti |
+
+### Rimandati dall'MVP
+- Aggiornamento automatico dell'albero dei test via FSEvents (oggi: rescan al ritorno nell'app e pulsante Rescan), da fare insieme al Watch Mode.
+- Notifiche macOS a fine run (con Watch Mode).
+- Esecuzione parallela (`--parallel`, paratest): `maxParallel` è nel modello.
+- Ambienti SSH e profili per strumenti Node (Fase 2/3).
+- Test preferiti e selezione multipla per l'esecuzione (con step 8 e 11).
+- Import/export della configurazione progetti e rilevamento delle modifiche ai file di configurazione (FSEvents), da fare insieme al Watch Mode.
+- Colore personalizzato del progetto: il campo `colorHex` esiste, manca il selettore.
+
+## Fase 2 – Advanced Testing (da dettagliare)
+Vitest e Jest → Playwright e Cypress (Browser Testing, artifact, screenshot e video) → Dusk e Pest Browser → Watch Mode (FSEvents, debounce) → pipeline multi-framework → Quality Gates → PHPStan/Larastan, Pint (Code Quality) → Test Generator → Report (Markdown, HTML, JSON, CSV, JUnit, PDF) → Sparkle.
+
+## Fase 3 – Developer Intelligence (da dettagliare, senza MCP/AI/CI)
+Flaky detection → regressioni e confronto tra branch e commit → performance → test interessati dalle modifiche → ambienti SSH → integrazione con LaraDeck (apertura del progetto, condivisione della config PHP e Docker).
+
+## Rimandati
+MCP server · funzioni AI · integrazione AgentDeck e coding agent · CI/CD (Jenkins, GitHub Actions, GitLab, Bitbucket, Azure).
+
+## Proposte per le app sorelle
+Da valutare con autorizzazione, nessuna modifica fatta:
+- Adozione di `DeckKit/DeckDesign` in LaraDeck e AgentDeck, per eliminare i duplicati di tema e componenti.
+- `DeckProcess.ProcessRunner` come sostituto della parte non-PTY di `ProcessManager` in LaraDeck.
+- AgentDeck: risoluzione degli eseguibili tramite il `PATH` della login shell (`RuntimeResolver`) invece di percorsi fissi.

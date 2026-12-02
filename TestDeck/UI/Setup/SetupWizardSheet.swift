@@ -1,0 +1,390 @@
+import DeckDesign
+import DeckProcess
+import SwiftUI
+import TestDeckKit
+
+/// Configuration Wizard: choose → review (diffs and commands, nothing changed yet) → apply
+/// (commands in the project's environment, files written with a backup) → diagnostic run.
+struct SetupWizardSheet: View {
+    let project: Project
+    let session: ProjectSession
+    @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
+
+    enum Phase { case choose, review, apply }
+    enum ActionState: Equatable { case pending, running, done, failed(String), skipped }
+
+    @State private var phase: Phase = .choose
+    @State private var options = SetupOptions()
+    @State private var plan: [SetupAction] = []
+    @State private var states: [String: ActionState] = [:]
+    @State private var log: [String] = []
+    @State private var isApplying = false
+    @State private var finished = false
+    @State private var backupFolder: URL?
+
+    private var report: DiscoveryReport? { session.report }
+    private var hasRunner: Bool { report?.framework(.pest) != nil || report?.framework(.phpunit) != nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Divider()
+            Group {
+                switch phase {
+                case .choose: choose
+                case .review: review
+                case .apply: apply
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Divider()
+            footer
+        }
+        .frame(width: 760, height: 680)
+        .onAppear {
+            if let report { options = SetupPlanner.recommendations(for: report) }
+        }
+    }
+
+    // MARK: Header / footer
+
+    private var header: some View {
+        HStack(spacing: DeckMetrics.spacingM) {
+            Image(systemName: "wand.and.stars").font(.title2).foregroundStyle(DeckStyle.accent)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Configuration Wizard").font(.title3.weight(.semibold))
+                Text("Nothing in \(project.name) changes before you confirm the reviewed plan.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer()
+            HStack(spacing: 6) {
+                stepDot("Choose", .choose)
+                stepDot("Review", .review)
+                stepDot("Apply", .apply)
+            }
+        }
+        .padding(20)
+    }
+
+    private func stepDot(_ title: String, _ p: Phase) -> some View {
+        let active = phase == p
+        return Text(title)
+            .font(.caption.weight(active ? .semibold : .regular))
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(active ? DeckStyle.accent.opacity(0.18) : Color.clear, in: Capsule())
+            .foregroundStyle(active ? DeckStyle.accent : .secondary)
+    }
+
+    private var footer: some View {
+        HStack {
+            if let profile = session.defaultProfile {
+                Label("Commands run with \(profile.name)", systemImage: profile.kind.usesDocker ? "shippingbox" : "terminal")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            switch phase {
+            case .choose:
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Review Changes") {
+                    if let report { plan = SetupPlanner.plan(for: report, root: project.url, options: options) }
+                    phase = .review
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(report == nil)
+            case .review:
+                Button("Back") { phase = .choose }
+                Button("Apply \(plan.filter { if case .manual = $0.kind { false } else { true } }.count) Changes") {
+                    phase = .apply
+                    Task { await applyPlan() }
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .disabled(plan.isEmpty)
+            case .apply:
+                if let backupFolder {
+                    Button("Show Backups") { NSWorkspace.shared.activateFileViewerSelecting([backupFolder]) }
+                }
+                Button(finished ? "Done" : "Close") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(isApplying)
+            }
+        }
+        .padding(16)
+    }
+
+    // MARK: Choose
+
+    private var choose: some View {
+        Form {
+            if report?.php == nil {
+                Section { Text("No composer.json: the wizard sets up PHP projects (JavaScript test tools come later).").foregroundStyle(.secondary) }
+            }
+            Section("Test framework") {
+                if hasRunner {
+                    LabeledContent("Installed", value: [report?.framework(.pest).map { "Pest \($0.installedVersion ?? "")" },
+                                                        report?.framework(.phpunit).map { "PHPUnit \($0.installedVersion ?? "")" }]
+                        .compactMap { $0 }.joined(separator: " · "))
+                } else {
+                    // Non-optional tags (DESIGN_SYSTEM.md §5b).
+                    Picker("Install", selection: Binding(get: { options.installFramework?.rawValue ?? "none" },
+                                                         set: { options.installFramework = SetupOptions.Framework(rawValue: $0) })) {
+                        Text("Nothing").tag("none")
+                        Text("Pest (recommended for Laravel)").tag("pest")
+                        Text("PHPUnit").tag("phpunit")
+                    }
+                    Text("Composer chooses the version compatible with the project's PHP. Run the wizard again afterwards to configure the test database.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if report?.isLaravel == true, report?.phpunit != nil {
+                Section {
+                    if let db = report?.testDatabase {
+                        LabeledContent("Now", value: [db.connection?.value, db.database?.value, db.host?.value].compactMap { $0 }.joined(separator: " · "))
+                    }
+                    Picker("Use", selection: $options.database) {
+                        Text("Keep as it is").tag(SetupOptions.Database.keep)
+                        Text("SQLite in memory").tag(SetupOptions.Database.sqliteMemory)
+                        Text("A dedicated database").tag(SetupOptions.Database.dedicated)
+                    }
+                    if options.database == .dedicated {
+                        TextField("Database name", text: $options.dedicatedName)
+                    }
+                } header: {
+                    Text("Test database")
+                } footer: {
+                    Text("Set in phpunit.xml, so it never depends on your development .env. SQLite in memory needs the pdo_sqlite extension and migrations that work on SQLite.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let config = report?.phpunit {
+                Section("Code coverage") {
+                    if config.sourceIncludes.isEmpty {
+                        Toggle("Measure the \(report?.isLaravel == true ? "app" : "src") folder (adds <source> to \(config.file))", isOn: $options.addCoverageSource)
+                    } else {
+                        LabeledContent("Measured", value: config.sourceIncludes.joined(separator: ", "))
+                    }
+                    coverageDriverRow
+                }
+            }
+            Section("Check") {
+                Toggle("Add a diagnostic test and run it at the end", isOn: $options.diagnosticTest)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private var coverageDriverRow: some View {
+        if let profile = session.defaultProfile, let id = profile.id, let v = session.validations[id] {
+            if v.coverageDrivers.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("“\(profile.name)” has no coverage driver.").foregroundStyle(.orange)
+                    Text(profile.kind.usesDocker ? "Add PCOV to the image (Sail images include it)." : "PCOV is the fastest driver for local PHP:")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if !profile.kind.usesDocker { CommandBox(command: "pecl install pcov") }
+                }
+            } else {
+                LabeledContent("Driver", value: v.coverageDrivers.map { $0 == "pcov" ? "PCOV" : "Xdebug" }.joined(separator: ", "))
+            }
+        } else {
+            Button("Check the coverage driver of the default environment") {
+                if let p = session.defaultProfile { Task { await session.validate(p) } }
+            }
+            .disabled(session.defaultProfile == nil)
+        }
+    }
+
+    // MARK: Review
+
+    private var review: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: DeckMetrics.spacingL) {
+                if plan.isEmpty {
+                    NoticeBanner(tone: .success, message: "Nothing to change with these choices.")
+                }
+                ForEach(Array(plan.enumerated()), id: \.element.id) { i, action in
+                    SectionCard("\(i + 1). \(action.title)") {
+                        Text(action.detail)
+                            .font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .detailRow()
+                        switch action.kind {
+                        case .command(let args):
+                            CommandBox(command: args.map(ShellQuoting.quote).joined(separator: " ")).detailRow()
+                        case .manual(let text):
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("To do yourself").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                                CommandBox(command: text)
+                            }
+                            .detailRow()
+                        case .writeFile(let path, let before, let after):
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(before == nil ? "New file \(path)" : "Changes to \(path)").font(.caption.weight(.semibold))
+                                FileDiffView(before: before ?? "", after: after, isNew: before == nil)
+                            }
+                            .detailRow()
+                        }
+                    }
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    // MARK: Apply
+
+    private var apply: some View {
+        VStack(alignment: .leading, spacing: DeckMetrics.spacingM) {
+            ForEach(plan) { action in
+                HStack(spacing: DeckMetrics.spacingS) {
+                    stateIcon(states[action.id] ?? .pending)
+                    Text(action.title)
+                    Spacer()
+                    if case .failed(let message) = states[action.id] {
+                        Text(message).font(.caption).foregroundStyle(.red).lineLimit(2)
+                    } else if case .skipped = states[action.id] {
+                        Text("to do yourself").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if finished { resultBanner }
+            ScrollView {
+                Text(log.suffix(400).joined(separator: "\n"))
+                    .font(.system(size: 11, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+            }
+            .defaultScrollAnchor(.bottom)
+            .background(LogPanelStyle.background, in: RoundedRectangle(cornerRadius: DeckMetrics.controlRadius))
+        }
+        .padding(20)
+    }
+
+    @ViewBuilder
+    private var resultBanner: some View {
+        let failed = states.values.contains { if case .failed = $0 { true } else { false } }
+        if failed {
+            NoticeBanner(tone: .error, message: "Stopped at the failing step. Files already changed have a backup; nothing after it was applied.")
+        } else if let run = session.currentRun, run.title.contains("TestDeckDiagnosticTest") {
+            switch run.status {
+            case .passed: NoticeBanner(tone: .success, message: "The test environment works: the diagnostic test passed.")
+            case .queued, .running: NoticeBanner(tone: .info, message: "Running the diagnostic test…")
+            default: NoticeBanner(tone: .error, message: "The diagnostic test did not pass (\(run.status.title)). The Tests page shows its output.")
+            }
+        } else {
+            NoticeBanner(tone: .success, message: "Done. The project was scanned again.")
+        }
+    }
+
+    @ViewBuilder
+    private func stateIcon(_ s: ActionState) -> some View {
+        switch s {
+        case .pending: Image(systemName: "circle").foregroundStyle(.secondary)
+        case .running: ProgressView().controlSize(.small)
+        case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+        case .skipped: Image(systemName: "hand.point.right").foregroundStyle(.orange)
+        }
+    }
+
+    private func applyPlan() async {
+        isApplying = true
+        defer { isApplying = false; finished = true }
+        let backups = session.backupDirectory
+        for action in plan {
+            states[action.id] = .running
+            switch action.kind {
+            case .manual:
+                states[action.id] = .skipped
+            case .writeFile(let path, _, let after):
+                do {
+                    if try SetupPlanner.write(path, content: after, root: project.url, backupDirectory: backups) != nil {
+                        backupFolder = backups
+                        log.append("Saved a backup of \(path) in \(backups.path)")
+                    }
+                    log.append("Wrote \(path)")
+                    states[action.id] = .done
+                } catch {
+                    states[action.id] = .failed(error.localizedDescription)
+                    return
+                }
+            case .command(let args):
+                do {
+                    let spec = try await session.setupCommandSpec(args)
+                    log.append("$ \(spec.commandLine)")
+                    let ok = try await stream(spec)
+                    states[action.id] = ok ? .done : .failed("Exited with an error, see the log")
+                    if !ok { return }
+                } catch {
+                    states[action.id] = .failed(error.localizedDescription)
+                    log.append(error.localizedDescription)
+                    return
+                }
+            }
+        }
+        await session.refresh()
+        if plan.contains(where: { $0.id == "diagnostic" }) {
+            do {
+                try await session.run(.path("tests/Unit/TestDeckDiagnosticTest.php"))
+            } catch {
+                log.append("Could not run the diagnostic test: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Runs a command, streaming its output into the log. True when it exits with 0.
+    private func stream(_ spec: ProcessSpec) async throws -> Bool {
+        let handle = try ProcessRunner.start(spec)
+        var out = LineSplitter(), err = LineSplitter()
+        var ok = false
+        for await event in handle.events {
+            switch event {
+            case .stdout(let d): log += out.append(d).map(ANSI.strip)
+            case .stderr(let d): log += err.append(d).map(ANSI.strip)
+            case .exited(let r): ok = r.succeeded
+            case .started: break
+            }
+        }
+        if let rest = out.flush() { log.append(rest) }
+        if let rest = err.flush() { log.append(rest) }
+        return ok
+    }
+}
+
+/// Unified diff of a file change (only changed lines with a little context).
+struct FileDiffView: View {
+    let before: String
+    let after: String
+    let isNew: Bool
+
+    var body: some View {
+        let lines = TextDiff.lines(expected: before, actual: after)
+        let shown = isNew ? lines.filter { $0.kind == .added } : context(lines)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(shown) { line in
+                HStack(spacing: 6) {
+                    Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : " ")
+                        .foregroundStyle(line.kind == .added ? .green : .red)
+                        .frame(width: 10)
+                    Text(line.text.isEmpty ? " " : line.text).textSelection(.enabled)
+                }
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(line.kind == .added ? Color.green.opacity(0.13) : line.kind == .removed ? Color.red.opacity(0.13) : .clear)
+                .foregroundStyle(line.kind == .same ? Color.secondary : Color.primary)
+            }
+        }
+        .font(.system(size: 11.5, design: .monospaced))
+        .padding(.vertical, 6)
+        .background(DeckStyle.current.codeBackground, in: RoundedRectangle(cornerRadius: DeckMetrics.chipRadius))
+    }
+
+    /// Changed lines plus two lines of context around them.
+    private func context(_ lines: [TextDiff.Line]) -> [TextDiff.Line] {
+        let changed = lines.indices.filter { lines[$0].kind != .same }
+        let keep = Set(changed.flatMap { max(0, $0 - 2)...min(lines.count - 1, $0 + 2) })
+        return lines.indices.filter(keep.contains).map { lines[$0] }
+    }
+}

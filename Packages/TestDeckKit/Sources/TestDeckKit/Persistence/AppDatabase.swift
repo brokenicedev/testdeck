@@ -1,0 +1,174 @@
+import Foundation
+import GRDB
+
+/// TestDeck's SQLite database (GRDB). Migrations are versioned and never edited once released:
+/// changes go in a new migration. See DATA_MODEL.md.
+public final class AppDatabase: Sendable {
+    public let writer: any DatabaseWriter
+    public var reader: any DatabaseReader { writer }
+
+    public init(_ writer: any DatabaseWriter) throws {
+        self.writer = writer
+        try Self.migrator.migrate(writer)
+    }
+
+    /// The app's database file (WAL mode, concurrent reads).
+    public static func open(at url: URL) throws -> AppDatabase {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var config = Configuration()
+        config.foreignKeysEnabled = true
+        return try AppDatabase(DatabasePool(path: url.path, configuration: config))
+    }
+
+    /// Empty in-memory database, for tests and previews.
+    public static func inMemory() throws -> AppDatabase {
+        try AppDatabase(DatabaseQueue())
+    }
+
+    static var migrator: DatabaseMigrator {
+        var migrator = DatabaseMigrator()
+
+        migrator.registerMigration("v1_projects") { db in
+            try db.create(table: "project_group") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("name", .text).notNull()
+                t.column("sortOrder", .integer).notNull().defaults(to: 0)
+            }
+            try db.create(table: "project") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("groupId", .integer).references("project_group", onDelete: .setNull).indexed()
+                t.column("name", .text).notNull()
+                t.column("path", .text).notNull().unique()
+                t.column("isFavorite", .boolean).notNull().defaults(to: false)
+                t.column("colorHex", .text)
+                t.column("createdAt", .datetime).notNull()
+                t.column("lastOpenedAt", .datetime)
+            }
+        }
+
+        migrator.registerMigration("v2_execution_profiles") { db in
+            try db.create(table: "execution_profile") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("projectId", .integer).notNull().indexed().references("project", onDelete: .cascade)
+                t.column("name", .text).notNull()
+                t.column("kind", .text).notNull()
+                t.column("isDefault", .boolean).notNull().defaults(to: false)
+                t.column("phpBinary", .text)
+                t.column("workingDirectory", .text)
+                t.column("environment", .jsonText).notNull().defaults(to: "{}")
+                t.column("composeFiles", .jsonText).notNull().defaults(to: "[]")
+                t.column("service", .text)
+                t.column("container", .text)
+                t.column("containerUser", .text)
+                t.column("containerPath", .text)
+                t.column("timeoutSeconds", .integer)
+                t.column("extraArguments", .jsonText).notNull().defaults(to: "[]")
+                t.column("preCommands", .jsonText).notNull().defaults(to: "[]")
+                t.column("postCommands", .jsonText).notNull().defaults(to: "[]")
+                t.column("maxParallel", .integer)
+                t.column("createdAt", .datetime).notNull()
+            }
+        }
+
+        migrator.registerMigration("v3_history") { db in
+            try db.create(table: "test_run") { t in
+                t.primaryKey("id", .text)                       // UUID, also the Runs/<id>/ folder
+                t.column("projectId", .integer).notNull().references("project", onDelete: .cascade)
+                t.column("profileId", .integer)
+                t.column("profileName", .text).notNull()
+                t.column("scope", .jsonText).notNull()          // RunScope, to run it again
+                t.column("scopeTitle", .text).notNull()
+                t.column("isFullRun", .boolean).notNull()
+                t.column("status", .text).notNull()             // passed, failed, runnerError, cancelled, timedOut, couldNotRun
+                t.column("statusDetail", .text)
+                t.column("exitCode", .integer)
+                t.column("startedAt", .datetime).notNull()
+                t.column("finishedAt", .datetime)
+                t.column("durationMs", .double)
+                t.column("command", .text).notNull()
+                t.column("gitBranch", .text)
+                t.column("gitSha", .text)
+                t.column("gitDirty", .boolean)
+                t.column("total", .integer).notNull()
+                t.column("passed", .integer).notNull()
+                t.column("failed", .integer).notNull()
+                t.column("errored", .integer).notNull()
+                t.column("skipped", .integer).notNull()
+                t.column("incomplete", .integer).notNull()
+                t.column("risky", .integer).notNull()
+                t.column("outputDirectory", .text)
+            }
+            try db.create(index: "test_run_project_started", on: "test_run", columns: ["projectId", "startedAt"])
+            try db.create(table: "test_result") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("runId", .text).notNull().references("test_run", onDelete: .cascade)
+                t.column("testId", .text).notNull()
+                t.column("dataset", .text)
+                t.column("name", .text).notNull()
+                t.column("status", .text).notNull()
+                t.column("durationMs", .double)
+                t.column("assertions", .integer)
+                t.column("message", .text)
+                t.column("details", .text)
+                t.column("expected", .text)
+                t.column("actual", .text)
+                t.column("failureType", .text)
+                t.column("className", .text)
+                t.column("file", .text)
+                t.column("line", .integer)
+                t.column("isDiscovered", .boolean).notNull()
+            }
+            try db.create(index: "test_result_run", on: "test_result", columns: ["runId", "status"])
+            try db.create(index: "test_result_test", on: "test_result", columns: ["testId", "runId"])
+        }
+
+        migrator.registerMigration("v4_run_configurations") { db in
+            try db.create(table: "run_configuration") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("projectId", .integer).notNull().indexed().references("project", onDelete: .cascade)
+                t.column("name", .text).notNull()
+                t.column("profileId", .integer).references("execution_profile", onDelete: .setNull)
+                t.column("stopOnFailure", .boolean).notNull().defaults(to: true)
+                t.column("steps", .jsonText).notNull()
+                t.column("sortOrder", .integer).notNull().defaults(to: 0)
+                t.column("createdAt", .datetime).notNull()
+            }
+            try db.alter(table: "test_run") { t in
+                t.add(column: "configurationId", .integer)
+                t.add(column: "configurationName", .text)
+            }
+        }
+
+        migrator.registerMigration("v5_coverage") { db in
+            try db.create(table: "coverage_report") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("runId", .text).notNull().unique().references("test_run", onDelete: .cascade)
+                t.column("projectId", .integer).notNull().references("project", onDelete: .cascade)
+                t.column("format", .text).notNull()
+                t.column("driver", .text)
+                t.column("createdAt", .datetime).notNull()
+                t.column("linesTotal", .integer).notNull()
+                t.column("linesCovered", .integer).notNull()
+                t.column("methodsTotal", .integer)
+                t.column("methodsCovered", .integer)
+                t.column("branchesTotal", .integer)
+                t.column("branchesCovered", .integer)
+            }
+            try db.create(index: "coverage_report_project", on: "coverage_report", columns: ["projectId", "createdAt"])
+            try db.create(table: "coverage_file") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("reportId", .integer).notNull().indexed().references("coverage_report", onDelete: .cascade)
+                t.column("path", .text).notNull()
+                t.column("data", .jsonText).notNull()          // CoverageFile
+            }
+            try db.alter(table: "project") { t in
+                t.add(column: "coverageThreshold", .double)     // minimum line coverage, 0…1
+            }
+            try db.alter(table: "run_configuration") { t in
+                t.add(column: "collectCoverage", .boolean).notNull().defaults(to: false)
+            }
+        }
+
+        return migrator
+    }
+}

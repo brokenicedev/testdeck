@@ -1,0 +1,10 @@
+services:
+    laravel.test:
+        image: sail-8.4/app
+        ports:
+            - "80:80"
+    mysql:
+        image: "mysql/mysql-server:8.0"
+networks:
+    sail:
+        driver: bridge

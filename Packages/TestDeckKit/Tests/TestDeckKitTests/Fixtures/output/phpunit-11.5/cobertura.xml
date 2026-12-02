@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE coverage SYSTEM "http://cobertura.sourceforge.net/xml/coverage-04.dtd">
+<coverage line-rate="0.5" branch-rate="0" lines-covered="3" lines-valid="6" branches-covered="0" branches-valid="0" complexity="5" version="0.4" timestamp="1796211881">
+  <sources>
+    <source>/project/src</source>
+  </sources>
+  <packages>
+    <package name="Calculator.php" line-rate="0.6" branch-rate="0" complexity="4">
+      <classes>
+        <class name="App\Calculator" filename="Calculator.php" line-rate="0.6" branch-rate="0" complexity="4">
+          <methods>
+            <method name="add" signature="int $a, int $b" line-rate="1" branch-rate="0" complexity="1">
+              <lines>
+                <line number="8" hits="1"/>
+              </lines>
+            </method>
+            <method name="divide" signature="int $a, int $b" line-rate="0.66666666666667" branch-rate="0" complexity="2">
+              <lines>
+                <line number="13" hits="1"/>
+                <line number="14" hits="0"/>
+                <line number="16" hits="1"/>
+              </lines>
+            </method>
+            <method name="unused" signature="" line-rate="0" branch-rate="0" complexity="1">
+              <lines>
+                <line number="21" hits="0"/>
+              </lines>
+            </method>
+          </methods>
+          <lines>
+            <line number="8" hits="1"/>
+            <line number="13" hits="1"/>
+            <line number="14" hits="0"/>
+            <line number="16" hits="1"/>
+            <line number="21" hits="0"/>
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Untested.php" line-rate="0" branch-rate="0" complexity="1">
+      <classes>
+        <class name="App\Untested" filename="Untested.php" line-rate="0" branch-rate="0" complexity="1">
+          <methods>
+            <method name="hello" signature="" line-rate="0" branch-rate="0" complexity="1">
+              <lines>
+                <line number="6" hits="0"/>
+              </lines>
+            </method>
+          </methods>
+          <lines>
+            <line number="6" hits="0"/>
+          </lines>
+        </class>
+      </classes>
+    </package>
+  </packages>
+</coverage>

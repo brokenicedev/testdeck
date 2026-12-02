@@ -1,0 +1,70 @@
+import AppKit
+import DeckDesign
+import DeckProcess
+import SwiftUI
+import TestDeckKit
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// No test process survives TestDeck (same rule as LaraDeck's quit cleanup).
+    func applicationWillTerminate(_ notification: Notification) {
+        // Test processes inside containers first (they need docker, which is still running).
+        RemoteStops.shared.runAllSynchronously()
+        ProcessRunner.terminateAllSynchronously()
+    }
+}
+
+@main
+struct TestDeckApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    /// Built once per process: SwiftUI may initialize the `App` struct more than once
+    /// (same approach as LaraDeck).
+    private static let sharedAppState = AppState()
+    @State private var appState = TestDeckApp.sharedAppState
+
+    var body: some Scene {
+        WindowGroup("TestDeck", id: "main") {
+            MainWindowView()
+                .environment(appState)
+                .appThemed()
+        }
+        .defaultSize(width: 1200, height: 760)
+        .commands {
+            SidebarCommands()
+            CommandGroup(replacing: .newItem) {
+                Button("Add Project…") { appState.chooseAndAddProjects() }
+                    .keyboardShortcut("o")
+            }
+            #if DEBUG
+            CommandGroup(after: .windowList) {
+                DesignGalleryMenuButton()
+            }
+            #endif
+        }
+
+        Settings {
+            SettingsView()
+                .appThemed()
+        }
+
+        #if DEBUG
+        // Visual check of every DeckDesign component in the real app (Window › Design Gallery).
+        Window("Design Gallery", id: DesignGalleryMenuButton.windowID) {
+            DeckDesignGallery()
+                .appThemed()
+        }
+        .defaultSize(width: 900, height: 900)
+        #endif
+    }
+}
+
+#if DEBUG
+private struct DesignGalleryMenuButton: View {
+    static let windowID = "design-gallery"
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Design Gallery") { openWindow(id: Self.windowID) }
+            .keyboardShortcut("g", modifiers: [.command, .option, .shift])
+    }
+}
+#endif

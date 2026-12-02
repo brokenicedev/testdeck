@@ -1,0 +1,86 @@
+##teamcity[testCount count='12' flowId='22192']
+##teamcity[testSuiteStarted name='/project/phpunit.xml' flowId='22192']
+##teamcity[testSuiteStarted name='Feature' flowId='22192']
+##teamcity[testSuiteStarted name='P\Tests\Feature\CasesTest' locationHint='php_qn:///project/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(175) : eval()|'d code::\P\Tests\Feature\CasesTest' flowId='22192']
+##teamcity[testStarted name='__pest_evaluable_it_is_skipped' locationHint='php_qn:///project/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(175) : eval()|'d code::\P\Tests\Feature\CasesTest::__pest_evaluable_it_is_skipped' flowId='22192']
+##teamcity[testIgnored name='__pest_evaluable_it_is_skipped' message='not now' duration='3' flowId='22192']
+##teamcity[testFinished name='__pest_evaluable_it_is_skipped' duration='9' flowId='22192']
+##teamcity[testStarted name='__pest_evaluable_it_is_a_todo' locationHint='php_qn:///project/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(175) : eval()|'d code::\P\Tests\Feature\CasesTest::__pest_evaluable_it_is_a_todo' flowId='22192']
+##teamcity[testIgnored name='__pest_evaluable_it_is_a_todo' message='__TODO__' duration='1' flowId='22192']
+##teamcity[testFinished name='__pest_evaluable_it_is_a_todo' duration='1' flowId='22192']
+##teamcity[testStarted name='__pest_evaluable_it_throws' locationHint='php_qn:///project/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(175) : eval()|'d code::\P\Tests\Feature\CasesTest::__pest_evaluable_it_throws' flowId='22192']
+##teamcity[testFailed name='__pest_evaluable_it_throws' message='RuntimeException: kaboom' details='/project/tests/Feature/CasesTest.php:4|n' duration='1' flowId='22192']
+##teamcity[testFinished name='__pest_evaluable_it_throws' duration='2' flowId='22192']
+##teamcity[testStarted name='__pest_evaluable_it_compares_strings' locationHint='php_qn:///project/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(175) : eval()|'d code::\P\Tests\Feature\CasesTest::__pest_evaluable_it_compares_strings' flowId='22192']
+##teamcity[testFailed name='__pest_evaluable_it_compares_strings' message='Failed asserting that two strings are identical.' details='/project/tests/Feature/CasesTest.php:5|n' duration='7' type='comparisonFailure' actual='|'hello world|'' expected='|'hello there|'' flowId='22192']
+##teamcity[testFinished name='__pest_evaluable_it_compares_strings' duration='7' flowId='22192']
+##teamcity[testSuiteStarted name='__pest_evaluable_it_checks_evens' locationHint='php_qn:///project/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(175) : eval()|'d code::\P\Tests\Feature\CasesTest::__pest_evaluable_it_checks_evens' flowId='22192']
+##teamcity[testStarted name='__pest_evaluable_it_checks_evens with data set "dataset "two""' locationHint='php_qn:///project/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(175) : eval()|'d code::\P\Tests\Feature\CasesTest::__pest_evaluable_it_checks_evens with data set "dataset "two""' flowId='22192']
+##teamcity[testFinished name='__pest_evaluable_it_checks_evens with data set "dataset "two""' duration='2' flowId='22192']
+##teamcity[testStarted name='__pest_evaluable_it_checks_evens with data set "dataset "three""' locationHint='php_qn:///project/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(175) : eval()|'d code::\P\Tests\Feature\CasesTest::__pest_evaluable_it_checks_evens with data set "dataset "three""' flowId='22192']
+##teamcity[testFailed name='__pest_evaluable_it_checks_evens with data set "dataset "three""' message='Failed asserting that 1 is identical to 0.' details='/project/tests/Feature/CasesTest.php:6|n' duration='1' flowId='22192']
+##teamcity[testFinished name='__pest_evaluable_it_checks_evens with data set "dataset "three""' duration='2' flowId='22192']
+##teamcity[testSuiteFinished name='__pest_evaluable_it_checks_evens' flowId='22192']
+##teamcity[testSuiteFinished name='P\Tests\Feature\CasesTest' flowId='22192']
+##teamcity[testSuiteStarted name='P\Tests\Feature\UserTest' locationHint='php_qn:///project/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(175) : eval()|'d code::\P\Tests\Feature\UserTest' flowId='22192']
+##teamcity[testStarted name='__pest_evaluable_adds_numbers' locationHint='php_qn:///project/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(175) : eval()|'d code::\P\Tests\Feature\UserTest::__pest_evaluable_adds_numbers' flowId='22192']
+##teamcity[testFinished name='__pest_evaluable_adds_numbers' duration='7' flowId='22192']
+##teamcity[testStarted name='__pest_evaluable_adds_numbers_twice' locationHint='php_qn:///project/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(175) : eval()|'d code::\P\Tests\Feature\UserTest::__pest_evaluable_adds_numbers_twice' flowId='22192']
+##teamcity[testFailed name='__pest_evaluable_adds_numbers_twice' message='Failed asserting that 1 is identical to 2.' details='/project/tests/Feature/UserTest.php:3|n' duration='1' flowId='22192']
+##teamcity[testFinished name='__pest_evaluable_adds_numbers_twice' duration='2' flowId='22192']
+##teamcity[testStarted name='__pest_evaluable_it_handles__special__chars__a_b' locationHint='php_qn:///project/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(175) : eval()|'d code::\P\Tests\Feature\UserTest::__pest_evaluable_it_handles__special__chars__a_b' flowId='22192']
+##teamcity[testFinished name='__pest_evaluable_it_handles__special__chars__a_b' duration='1' flowId='22192']
+##teamcity[testSuiteStarted name='__pest_evaluable_it_uses_a_dataset' locationHint='php_qn:///project/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(175) : eval()|'d code::\P\Tests\Feature\UserTest::__pest_evaluable_it_uses_a_dataset' flowId='22192']
+##teamcity[testStarted name='__pest_evaluable_it_uses_a_dataset with data set "(1)"' locationHint='php_qn:///project/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(175) : eval()|'d code::\P\Tests\Feature\UserTest::__pest_evaluable_it_uses_a_dataset with data set "(1)"' flowId='22192']
+##teamcity[testFinished name='__pest_evaluable_it_uses_a_dataset with data set "(1)"' duration='1' flowId='22192']
+##teamcity[testStarted name='__pest_evaluable_it_uses_a_dataset with data set "(2)"' locationHint='php_qn:///project/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(175) : eval()|'d code::\P\Tests\Feature\UserTest::__pest_evaluable_it_uses_a_dataset with data set "(2)"' flowId='22192']
+##teamcity[testFinished name='__pest_evaluable_it_uses_a_dataset with data set "(2)"' duration='1' flowId='22192']
+##teamcity[testSuiteFinished name='__pest_evaluable_it_uses_a_dataset' flowId='22192']
+##teamcity[testStarted name='__pest_evaluable__profile__→_it_shows_the_profile' locationHint='php_qn:///project/vendor/pestphp/pest/src/Factories/TestCaseFactory.php(175) : eval()|'d code::\P\Tests\Feature\UserTest::__pest_evaluable__profile__→_it_shows_the_profile' flowId='22192']
+##teamcity[testFinished name='__pest_evaluable__profile__→_it_shows_the_profile' duration='0' flowId='22192']
+##teamcity[testSuiteFinished name='P\Tests\Feature\UserTest' flowId='22192']
+##teamcity[testSuiteFinished name='Feature' flowId='22192']
+##teamcity[testSuiteFinished name='/project/phpunit.xml' flowId='22192']
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="/project/phpunit.xml" tests="12" assertions="9" errors="1" failures="3" skipped="2" time="0.033550">
+    <testsuite name="Feature" tests="12" assertions="9" errors="1" failures="3" skipped="2" time="0.033550">
+      <testsuite name="Tests\Feature\CasesTest" file="tests/Feature/CasesTest.php" tests="6" assertions="3" errors="1" failures="2" skipped="2" time="0.022138">
+        <testcase name="it is skipped" file="tests/Feature/CasesTest.php::it is skipped" class="Tests\Feature\CasesTest" classname="Tests.Feature.CasesTest" assertions="0" time="0.009252">
+          <skipped/>
+        </testcase>
+        <testcase name="it is a todo" file="tests/Feature/CasesTest.php::it is a todo" class="Tests\Feature\CasesTest" classname="Tests.Feature.CasesTest" assertions="0" time="0.001010">
+          <skipped/>
+        </testcase>
+        <testcase name="it throws" file="tests/Feature/CasesTest.php::it throws" class="Tests\Feature\CasesTest" classname="Tests.Feature.CasesTest" assertions="0" time="0.001715">
+          <error type="RuntimeException">it throwsRuntimeException: kaboom
+at tests/Feature/CasesTest.php:4</error>
+        </testcase>
+        <testcase name="it compares strings" file="tests/Feature/CasesTest.php::it compares strings" class="Tests\Feature\CasesTest" classname="Tests.Feature.CasesTest" assertions="1" time="0.007065">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">it compares stringsFailed asserting that two strings are identical.
+at tests/Feature/CasesTest.php:5</failure>
+        </testcase>
+        <testsuite name="it checks evens" tests="2" assertions="2" errors="0" failures="1" skipped="0" time="0.003097">
+          <testcase name="it checks evens with data set &quot;dataset &quot;two&quot;&quot;" file="tests/Feature/CasesTest.php::it checks evens with data set &quot;dataset &quot;two&quot;&quot;" class="Tests\Feature\CasesTest" classname="Tests.Feature.CasesTest" assertions="1" time="0.001548"/>
+          <testcase name="it checks evens with data set &quot;dataset &quot;three&quot;&quot;" file="tests/Feature/CasesTest.php::it checks evens with data set &quot;dataset &quot;three&quot;&quot;" class="Tests\Feature\CasesTest" classname="Tests.Feature.CasesTest" assertions="1" time="0.001550">
+            <failure type="PHPUnit\Framework\ExpectationFailedException">it checks evens with data set "dataset "three""Failed asserting that 1 is identical to 0.
+at tests/Feature/CasesTest.php:6</failure>
+          </testcase>
+        </testsuite>
+      </testsuite>
+      <testsuite name="Tests\Feature\UserTest" file="tests/Feature/UserTest.php" tests="6" assertions="6" errors="0" failures="1" skipped="0" time="0.011412">
+        <testcase name="adds numbers" file="tests/Feature/UserTest.php::adds numbers" class="Tests\Feature\UserTest" classname="Tests.Feature.UserTest" assertions="1" time="0.006761"/>
+        <testcase name="adds numbers twice" file="tests/Feature/UserTest.php::adds numbers twice" class="Tests\Feature\UserTest" classname="Tests.Feature.UserTest" assertions="1" time="0.001729">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">adds numbers twiceFailed asserting that 1 is identical to 2.
+at tests/Feature/UserTest.php:3</failure>
+        </testcase>
+        <testcase name="it handles (special) chars: a.b" file="tests/Feature/UserTest.php::it handles (special) chars: a.b" class="Tests\Feature\UserTest" classname="Tests.Feature.UserTest" assertions="1" time="0.000762"/>
+        <testsuite name="it uses a dataset" tests="2" assertions="2" errors="0" failures="0" skipped="0" time="0.001717">
+          <testcase name="it uses a dataset with data set &quot;(1)&quot;" file="tests/Feature/UserTest.php::it uses a dataset with data set &quot;(1)&quot;" class="Tests\Feature\UserTest" classname="Tests.Feature.UserTest" assertions="1" time="0.001122"/>
+          <testcase name="it uses a dataset with data set &quot;(2)&quot;" file="tests/Feature/UserTest.php::it uses a dataset with data set &quot;(2)&quot;" class="Tests\Feature\UserTest" classname="Tests.Feature.UserTest" assertions="1" time="0.000595"/>
+        </testsuite>
+        <testcase name="`profile` → it shows the profile" file="tests/Feature/UserTest.php::`profile` → it shows the profile" class="Tests\Feature\UserTest" classname="Tests.Feature.UserTest" assertions="1" time="0.000443"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

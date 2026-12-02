@@ -1,0 +1,13 @@
+{
+  "packages": [],
+  "packages-dev": [
+    {
+      "name": "pestphp/pest",
+      "version": "v3.0.0"
+    },
+    {
+      "name": "phpunit/phpunit",
+      "version": "10.5.0"
+    }
+  ]
+}

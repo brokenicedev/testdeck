@@ -1,0 +1,96 @@
+##teamcity[testCount count='10' flowId='22176']
+##teamcity[testSuiteStarted name='/project/phpunit.xml' flowId='22176']
+##teamcity[testSuiteStarted name='Unit' flowId='22176']
+##teamcity[testSuiteStarted name='Tests\Unit\CasesTest' locationHint='php_qn:///project/tests/Unit/CasesTest.php::\Tests\Unit\CasesTest' flowId='22176']
+##teamcity[testStarted name='test_skipped' locationHint='php_qn:///project/tests/Unit/CasesTest.php::\Tests\Unit\CasesTest::test_skipped' flowId='22176']
+##teamcity[testIgnored name='test_skipped' message='needs redis' duration='1' flowId='22176']
+##teamcity[testFinished name='test_skipped' duration='4' flowId='22176']
+##teamcity[testStarted name='test_incomplete' locationHint='php_qn:///project/tests/Unit/CasesTest.php::\Tests\Unit\CasesTest::test_incomplete' flowId='22176']
+##teamcity[testIgnored name='test_incomplete' message='todo later' details='/project/tests/Unit/CasesTest.php:8|n' duration='6' flowId='22176']
+##teamcity[testFinished name='test_incomplete' duration='6' flowId='22176']
+##teamcity[testStarted name='test_risky' locationHint='php_qn:///project/tests/Unit/CasesTest.php::\Tests\Unit\CasesTest::test_risky' flowId='22176']
+##teamcity[testFailed name='test_risky' message='This test did not perform any assertions' details='' duration='1' flowId='22176']
+##teamcity[testFinished name='test_risky' duration='1' flowId='22176']
+##teamcity[testStarted name='test_error' locationHint='php_qn:///project/tests/Unit/CasesTest.php::\Tests\Unit\CasesTest::test_error' flowId='22176']
+##teamcity[testFailed name='test_error' message='RuntimeException: boom' details='/project/tests/Unit/CasesTest.php:10|n' duration='1' flowId='22176']
+##teamcity[testFinished name='test_error' duration='1' flowId='22176']
+##teamcity[testStarted name='test_arrays' locationHint='php_qn:///project/tests/Unit/CasesTest.php::\Tests\Unit\CasesTest::test_arrays' flowId='22176']
+##teamcity[testFailed name='test_arrays' message='Failed asserting that two arrays are equal.' details='/project/tests/Unit/CasesTest.php:11|n' duration='4' type='comparisonFailure' actual='Array (|n    |'a|' => 1|n    |'b|' => Array (|n        0 => 2|n        1 => 4|n    )|n)' expected='Array (|n    |'a|' => 1|n    |'b|' => Array (|n        0 => 2|n        1 => 3|n    )|n)' flowId='22176']
+##teamcity[testFinished name='test_arrays' duration='4' flowId='22176']
+##teamcity[testSuiteStarted name='test_even' locationHint='php_qn:///project/tests/Unit/CasesTest.php::\Tests\Unit\CasesTest::test_even' flowId='22176']
+##teamcity[testStarted name='test_even with data set "two"' locationHint='php_qn:///project/tests/Unit/CasesTest.php::\Tests\Unit\CasesTest::test_even with data set "two"' flowId='22176']
+##teamcity[testFinished name='test_even with data set "two"' duration='0' flowId='22176']
+##teamcity[testStarted name='test_even with data set "three"' locationHint='php_qn:///project/tests/Unit/CasesTest.php::\Tests\Unit\CasesTest::test_even with data set "three"' flowId='22176']
+##teamcity[testFailed name='test_even with data set "three"' message='Failed asserting that 1 is identical to 0.' details='/project/tests/Unit/CasesTest.php:13|n' duration='0' flowId='22176']
+##teamcity[testFinished name='test_even with data set "three"' duration='1' flowId='22176']
+##teamcity[testSuiteFinished name='test_even' flowId='22176']
+##teamcity[testSuiteFinished name='Tests\Unit\CasesTest' flowId='22176']
+##teamcity[testSuiteStarted name='Tests\Unit\MathTest' locationHint='php_qn:///project/tests/Unit/MathTest.php::\Tests\Unit\MathTest' flowId='22176']
+##teamcity[testStarted name='test_addition' locationHint='php_qn:///project/tests/Unit/MathTest.php::\Tests\Unit\MathTest::test_addition' flowId='22176']
+##teamcity[testFinished name='test_addition' duration='0' flowId='22176']
+##teamcity[testStarted name='test_wrong_sum' locationHint='php_qn:///project/tests/Unit/MathTest.php::\Tests\Unit\MathTest::test_wrong_sum' flowId='22176']
+##teamcity[testFailed name='test_wrong_sum' message='math is hard|nFailed asserting that 4 is identical to 5.' details='/project/tests/Unit/MathTest.php:8|n' duration='0' flowId='22176']
+##teamcity[testFinished name='test_wrong_sum' duration='1' flowId='22176']
+##teamcity[testStarted name='slow' locationHint='php_qn:///project/tests/Unit/MathTest.php::\Tests\Unit\MathTest::slow' flowId='22176']
+##teamcity[testFinished name='slow' duration='0' flowId='22176']
+##teamcity[testSuiteFinished name='Tests\Unit\MathTest' flowId='22176']
+##teamcity[testSuiteFinished name='Unit' flowId='22176']
+##teamcity[testSuiteFinished name='/project/phpunit.xml' flowId='22176']
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="/project/phpunit.xml" tests="10" assertions="6" errors="1" failures="3" skipped="2" time="0.019573">
+    <testsuite name="Unit" tests="10" assertions="6" errors="1" failures="3" skipped="2" time="0.019573">
+      <testsuite name="Tests\Unit\CasesTest" file="/project/tests/Unit/CasesTest.php" tests="7" assertions="3" errors="1" failures="2" skipped="2" time="0.018319">
+        <testcase name="test_skipped" file="/project/tests/Unit/CasesTest.php" line="7" class="Tests\Unit\CasesTest" classname="Tests.Unit.CasesTest" assertions="0" time="0.004179">
+          <skipped/>
+        </testcase>
+        <testcase name="test_incomplete" file="/project/tests/Unit/CasesTest.php" line="8" class="Tests\Unit\CasesTest" classname="Tests.Unit.CasesTest" assertions="0" time="0.006047">
+          <skipped/>
+        </testcase>
+        <testcase name="test_risky" file="/project/tests/Unit/CasesTest.php" line="9" class="Tests\Unit\CasesTest" classname="Tests.Unit.CasesTest" assertions="0" time="0.001493"/>
+        <testcase name="test_error" file="/project/tests/Unit/CasesTest.php" line="10" class="Tests\Unit\CasesTest" classname="Tests.Unit.CasesTest" assertions="0" time="0.001422">
+          <error type="RuntimeException">Tests\Unit\CasesTest::test_error
+RuntimeException: boom
+
+/project/tests/Unit/CasesTest.php:10</error>
+        </testcase>
+        <testcase name="test_arrays" file="/project/tests/Unit/CasesTest.php" line="11" class="Tests\Unit\CasesTest" classname="Tests.Unit.CasesTest" assertions="1" time="0.004154">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Unit\CasesTest::test_arrays
+Failed asserting that two arrays are equal.
+--- Expected
++++ Actual
+@@ @@
+     'a' =&gt; 1
+     'b' =&gt; Array (
+         0 =&gt; 2
+-        1 =&gt; 3
++        1 =&gt; 4
+     )
+ )
+
+/project/tests/Unit/CasesTest.php:11</failure>
+        </testcase>
+        <testsuite name="Tests\Unit\CasesTest::test_even" tests="2" assertions="2" errors="0" failures="1" skipped="0" time="0.001026">
+          <testcase name="test_even with data set &quot;two&quot;" file="/project/tests/Unit/CasesTest.php" line="13" class="Tests\Unit\CasesTest" classname="Tests.Unit.CasesTest" assertions="1" time="0.000375"/>
+          <testcase name="test_even with data set &quot;three&quot;" file="/project/tests/Unit/CasesTest.php" line="13" class="Tests\Unit\CasesTest" classname="Tests.Unit.CasesTest" assertions="1" time="0.000651">
+            <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Unit\CasesTest::test_even with data set "three"
+Failed asserting that 1 is identical to 0.
+
+/project/tests/Unit/CasesTest.php:13</failure>
+          </testcase>
+        </testsuite>
+      </testsuite>
+      <testsuite name="Tests\Unit\MathTest" file="/project/tests/Unit/MathTest.php" tests="3" assertions="3" errors="0" failures="1" skipped="0" time="0.001254">
+        <testcase name="test_addition" file="/project/tests/Unit/MathTest.php" line="7" class="Tests\Unit\MathTest" classname="Tests.Unit.MathTest" assertions="1" time="0.000206"/>
+        <testcase name="test_wrong_sum" file="/project/tests/Unit/MathTest.php" line="8" class="Tests\Unit\MathTest" classname="Tests.Unit.MathTest" assertions="1" time="0.000644">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Unit\MathTest::test_wrong_sum
+math is hard
+Failed asserting that 4 is identical to 5.
+
+/project/tests/Unit/MathTest.php:8</failure>
+        </testcase>
+        <testcase name="slow" file="/project/tests/Unit/MathTest.php" line="10" class="Tests\Unit\MathTest" classname="Tests.Unit.MathTest" assertions="1" time="0.000404"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

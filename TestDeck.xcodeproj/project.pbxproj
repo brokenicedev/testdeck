@@ -1,0 +1,323 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		7D0C00000000000000000016 /* TestDeckKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7D0C00000000000000000012 /* TestDeckKit */; };
+		7D0C00000000000000000017 /* DeckDesign in Frameworks */ = {isa = PBXBuildFile; productRef = 7D0C00000000000000000013 /* DeckDesign */; };
+		7D0C0000000000000000001B /* DeckProcess in Frameworks */ = {isa = PBXBuildFile; productRef = 7D0C0000000000000000001D /* DeckProcess */; };
+		7D0C0000000000000000001C /* DeckGit in Frameworks */ = {isa = PBXBuildFile; productRef = 7D0C0000000000000000001E /* DeckGit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		7D0C00000000000000000004 /* TestDeck.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TestDeck.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7D0C00000000000000000018 /* TestDeckKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = TestDeckKit; path = Packages/TestDeckKit; sourceTree = SOURCE_ROOT; };
+		7D0C00000000000000000019 /* DeckKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = DeckKit; path = ../DeckKit; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		7D0C00000000000000000005 /* TestDeck */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TestDeck;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		7D0C00000000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7D0C00000000000000000016 /* TestDeckKit in Frameworks */,
+				7D0C00000000000000000017 /* DeckDesign in Frameworks */,
+				7D0C0000000000000000001B /* DeckProcess in Frameworks */,
+				7D0C0000000000000000001C /* DeckGit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		7D0C00000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				7D0C00000000000000000005 /* TestDeck */,
+				7D0C0000000000000000001A /* Packages */,
+				7D0C00000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		7D0C00000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				7D0C00000000000000000004 /* TestDeck.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		7D0C0000000000000000001A /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				7D0C00000000000000000018 /* TestDeckKit */,
+				7D0C00000000000000000019 /* DeckKit */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		7D0C00000000000000000006 /* TestDeck */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7D0C0000000000000000000B /* Build configuration list for PBXNativeTarget "TestDeck" */;
+			buildPhases = (
+				7D0C00000000000000000007 /* Sources */,
+				7D0C00000000000000000008 /* Frameworks */,
+				7D0C00000000000000000009 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				7D0C00000000000000000005 /* TestDeck */,
+			);
+			name = TestDeck;
+			packageProductDependencies = (
+				7D0C00000000000000000012 /* TestDeckKit */,
+				7D0C00000000000000000013 /* DeckDesign */,
+				7D0C0000000000000000001D /* DeckProcess */,
+				7D0C0000000000000000001E /* DeckGit */,
+			);
+			productName = TestDeck;
+			productReference = 7D0C00000000000000000004 /* TestDeck.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		7D0C00000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					7D0C00000000000000000006 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+				};
+			};
+			buildConfigurationList = 7D0C0000000000000000000A /* Build configuration list for PBXProject "TestDeck" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 7D0C00000000000000000002;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				7D0C00000000000000000010 /* XCLocalSwiftPackageReference "Packages/TestDeckKit" */,
+				7D0C00000000000000000011 /* XCLocalSwiftPackageReference "../DeckKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 7D0C00000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				7D0C00000000000000000006 /* TestDeck */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		7D0C00000000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		7D0C00000000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		7D0C0000000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		7D0C0000000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		7D0C0000000000000000000E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9V7GQ329MP;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = TestDeck;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© Brokenice";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = it.brokenice.testdeck;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		7D0C0000000000000000000F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9V7GQ329MP;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = TestDeck;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© Brokenice";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = it.brokenice.testdeck;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		7D0C0000000000000000000A /* Build configuration list for PBXProject "TestDeck" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7D0C0000000000000000000C /* Debug */,
+				7D0C0000000000000000000D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7D0C0000000000000000000B /* Build configuration list for PBXNativeTarget "TestDeck" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7D0C0000000000000000000E /* Debug */,
+				7D0C0000000000000000000F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		7D0C00000000000000000010 /* XCLocalSwiftPackageReference "Packages/TestDeckKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/TestDeckKit;
+		};
+		7D0C00000000000000000011 /* XCLocalSwiftPackageReference "../DeckKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../DeckKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		7D0C00000000000000000012 /* TestDeckKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TestDeckKit;
+		};
+		7D0C00000000000000000013 /* DeckDesign */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DeckDesign;
+		};
+		7D0C0000000000000000001D /* DeckProcess */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DeckProcess;
+		};
+		7D0C0000000000000000001E /* DeckGit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DeckGit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 7D0C00000000000000000001 /* Project object */;
+}

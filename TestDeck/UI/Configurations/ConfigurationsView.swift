@@ -1,0 +1,357 @@
+import AppKit
+import DeckDesign
+import SwiftUI
+import TestDeckKit
+import UniformTypeIdentifiers
+
+/// Saved run configurations: named sequences of test steps, run with one click.
+struct ConfigurationsView: View {
+    let project: Project
+    let session: ProjectSession
+    @Environment(AppState.self) private var appState
+    @State private var editing: RunConfiguration?
+    @State private var deleting: RunConfiguration?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DeckMetrics.spacingL) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("A configuration runs one or more test steps in order, e.g. Unit then Feature. Save one from the Tests page or create it here.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("Import…", action: importFile)
+                    .buttonStyle(.deckOutline)
+                Button {
+                    editing = RunConfiguration(projectId: session.projectID, name: "", steps: [.init(scope: .all)])
+                } label: {
+                    Label("New Configuration", systemImage: "plus")
+                }
+                .buttonStyle(.deckOutline(accent: DeckStyle.accent))
+            }
+
+            if session.configurations.isEmpty {
+                ContentUnavailableView {
+                    Label("No run configurations", systemImage: "list.bullet.rectangle")
+                } description: {
+                    Text("Examples: “Unit + Feature”, “Smoke” (a group), “Billing” (a folder), “Pre-commit”.")
+                }
+                .frame(maxWidth: .infinity, minHeight: 220)
+                .deckCard()
+            }
+            ForEach(session.configurations) { c in
+                ConfigurationCard(configuration: c, session: session,
+                                  onEdit: { editing = c },
+                                  onDuplicate: { perform { try session.duplicateConfiguration(c) } },
+                                  onExport: { export(c) },
+                                  onDelete: { deleting = c })
+            }
+        }
+        .sheet(item: $editing) { c in
+            ConfigurationEditorSheet(configuration: c, session: session)
+        }
+        .confirmationDialog("Delete “\(deleting?.name ?? "")”?",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            presenting: deleting) { c in
+            Button("Delete", role: .destructive) { perform { try session.deleteConfiguration(c) } }
+        } message: { _ in
+            Text("Runs already in the History are kept.")
+        }
+    }
+
+    private func perform(_ action: () throws -> Void) {
+        do { try action() } catch { appState.show(.error, error.localizedDescription) }
+    }
+
+    private func export(_ c: RunConfiguration) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "\(c.name).testdeck.json"
+        panel.message = "The file contains the steps and the profile name: no paths of this Mac, no secrets."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        perform {
+            try session.exportConfiguration(c).write(to: url, options: .atomic)
+            appState.show(.success, "Exported “\(c.name)”.")
+        }
+    }
+
+    private func importFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+        perform {
+            for url in panel.urls { try session.importConfiguration(try Data(contentsOf: url)) }
+            appState.show(.success, panel.urls.count == 1 ? "Configuration imported." : "\(panel.urls.count) configurations imported.")
+        }
+    }
+}
+
+private struct ConfigurationCard: View {
+    let configuration: RunConfiguration
+    let session: ProjectSession
+    let onEdit: () -> Void
+    let onDuplicate: () -> Void
+    let onExport: () -> Void
+    let onDelete: () -> Void
+    @Environment(AppState.self) private var appState
+
+    private var profileName: String {
+        session.profiles.first { $0.id == configuration.profileId }?.name ?? "Default profile (\(session.defaultProfile?.name ?? "none"))"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: DeckMetrics.spacingS) {
+                Image(systemName: "list.bullet.rectangle").foregroundStyle(DeckStyle.accent)
+                Text(configuration.name).font(.headline)
+                HeaderBadge("\(configuration.steps.count) step\(configuration.steps.count == 1 ? "" : "s")", systemImage: "square.stack")
+                if configuration.stopOnFailure && configuration.steps.count > 1 {
+                    HeaderBadge("Stops at first failure", systemImage: "hand.raised")
+                }
+                if configuration.collectCoverage {
+                    HeaderBadge("Coverage", systemImage: "chart.bar.doc.horizontal")
+                }
+                Spacer()
+                Button {
+                    Task {
+                        do { try await session.run(configuration: configuration) }
+                        catch { appState.show(.error, error.localizedDescription) }
+                    }
+                } label: {
+                    Label("Run", systemImage: "play.fill")
+                }
+                .buttonStyle(.deckOutline(accent: .green, compact: true))
+                .disabled(session.isRunning || session.catalog?.runner == nil || (session.defaultProfile == nil && configuration.profileId == nil))
+                Button("Edit…", action: onEdit)
+                    .buttonStyle(.deckOutline(compact: true))
+                Menu {
+                    Button("Duplicate", action: onDuplicate)
+                    Button("Export…", action: onExport)
+                    Divider()
+                    Button("Delete…", role: .destructive, action: onDelete)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+            .padding(DeckMetrics.spacingL)
+            Divider()
+            ForEach(Array(configuration.steps.enumerated()), id: \.element.id) { index, step in
+                HStack(spacing: DeckMetrics.spacingS) {
+                    Text("\(index + 1)")
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .frame(width: 20, height: 20)
+                        .background(DeckStyle.accent.opacity(0.15), in: Circle())
+                    Image(systemName: step.scope.symbol).foregroundStyle(.secondary).frame(width: 16)
+                    Text(step.title)
+                    if step.name != nil { Text(step.scope.title).font(.caption).foregroundStyle(.secondary) }
+                    Spacer()
+                    if !step.extraArguments.isEmpty {
+                        Text(step.extraArguments.joined(separator: " "))
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .detailRow()
+            }
+            InfoRow(title: "Environment", value: profileName)
+        }
+        .deckCard()
+    }
+}
+
+extension RunScope {
+    var symbol: String {
+        switch self {
+        case .all: "square.stack.3d.up.fill"
+        case .suite: "square.stack.3d.up"
+        case .path: "folder"
+        case .group: "tag"
+        case .tests: "checklist"
+        }
+    }
+}
+
+// MARK: - Editor
+
+/// Create / edit a configuration: name, environment, steps (scope + extra arguments), order.
+struct ConfigurationEditorSheet: View {
+    @State var configuration: RunConfiguration
+    let session: ProjectSession
+    @Environment(\.dismiss) private var dismiss
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(configuration.id == nil ? "New Run Configuration" : "Edit Run Configuration")
+                .font(.headline)
+                .padding([.horizontal, .top], 20)
+            Form {
+                Section {
+                    TextField("Name", text: $configuration.name, prompt: Text("e.g. Unit + Feature"))
+                    // Non-optional tags (see DESIGN_SYSTEM.md §5b): -1 means "the default profile".
+                    Picker("Environment", selection: Binding(get: { configuration.profileId ?? -1 },
+                                                             set: { configuration.profileId = $0 == -1 ? nil : $0 })) {
+                        Text("Default profile (\(session.defaultProfile?.name ?? "none"))").tag(Int64(-1))
+                        ForEach(session.profiles) { p in Text(p.name).tag(p.id ?? -2) }
+                    }
+                    Toggle("Stop at the first failing step", isOn: $configuration.stopOnFailure)
+                    Toggle("Collect code coverage", isOn: $configuration.collectCoverage)
+                }
+                Section {
+                    ForEach($configuration.steps) { $step in
+                        StepEditor(step: $step, session: session,
+                                   index: configuration.steps.firstIndex { $0.id == step.id } ?? 0,
+                                   count: configuration.steps.count,
+                                   move: { move(step.id, by: $0) },
+                                   remove: { configuration.steps.removeAll { $0.id == step.id } })
+                    }
+                    Button {
+                        configuration.steps.append(.init(scope: .all))
+                    } label: {
+                        Label("Add Step", systemImage: "plus")
+                    }
+                } header: {
+                    Text("Steps, in order")
+                } footer: {
+                    Text("Each step runs the project's test runner once. Extra arguments are passed as they are, e.g. --stop-on-failure or --order-by=random.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .formStyle(.grouped)
+            if let error {
+                NoticeBanner(tone: .error, message: error).padding(.horizontal, 20)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Save") {
+                    do {
+                        try session.saveConfiguration(configuration)
+                        dismiss()
+                    } catch {
+                        self.error = error.localizedDescription
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+            .padding(20)
+        }
+        .frame(width: 600, height: 640)
+    }
+
+    private func move(_ id: UUID, by offset: Int) {
+        guard let i = configuration.steps.firstIndex(where: { $0.id == id }) else { return }
+        let j = i + offset
+        guard configuration.steps.indices.contains(j) else { return }
+        configuration.steps.swapAt(i, j)
+    }
+}
+
+private struct StepEditor: View {
+    @Binding var step: RunConfiguration.Step
+    let session: ProjectSession
+    let index: Int
+    let count: Int
+    let move: (Int) -> Void
+    let remove: () -> Void
+
+    enum Kind: String, CaseIterable {
+        case all = "All tests", suite = "Suite", path = "Folder or file", group = "Group", tests = "Selected tests"
+    }
+
+    private var kind: Binding<Kind> {
+        Binding {
+            switch step.scope {
+            case .all: .all
+            case .suite: .suite
+            case .path: .path
+            case .group: .group
+            case .tests: .tests
+            }
+        } set: { new in
+            switch new {
+            case .all: step.scope = .all
+            case .suite: step.scope = .suite(session.catalog?.suites.first?.name ?? "")
+            case .path: step.scope = .path("tests")
+            case .group: step.scope = .group(session.catalog?.allGroups.first ?? "")
+            case .tests: step.scope = .tests([])
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DeckMetrics.spacingS) {
+            HStack {
+                Text("Step \(index + 1)").font(.subheadline.weight(.semibold))
+                Spacer()
+                Button { move(-1) } label: { Image(systemName: "arrow.up") }
+                    .buttonStyle(.borderless).disabled(index == 0).help("Move up")
+                Button { move(1) } label: { Image(systemName: "arrow.down") }
+                    .buttonStyle(.borderless).disabled(index == count - 1).help("Move down")
+                Button(role: .destructive, action: remove) { Image(systemName: "trash") }
+                    .buttonStyle(.borderless).disabled(count == 1).help("Remove step")
+            }
+            Picker("Run", selection: kind) {
+                ForEach(Kind.allCases, id: \.self) { k in
+                    if k != .tests || kind.wrappedValue == .tests { Text(k.rawValue).tag(k) }
+                }
+            }
+            scopeValue
+            TextField("Label", text: Binding(get: { step.name ?? "" }, set: { step.name = $0.isEmpty ? nil : $0 }),
+                      prompt: Text(step.scope.title))
+            TextField("Extra arguments", text: Binding(get: { step.extraArguments.joined(separator: " ") },
+                                                       set: { step.extraArguments = $0.split(separator: " ").map(String.init) }),
+                      prompt: Text("e.g. --stop-on-failure"))
+                .font(.body.monospaced())
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private var scopeValue: some View {
+        switch step.scope {
+        case .suite(let name):
+            Picker("Suite", selection: Binding(get: { name }, set: { step.scope = .suite($0) })) {
+                ForEach(session.catalog?.suites ?? []) { Text($0.name).tag($0.name) }
+                if !(session.catalog?.suites.contains { $0.name == name } ?? false) { Text(name.isEmpty ? "—" : name).tag(name) }
+            }
+        case .path(let path):
+            HStack {
+                TextField("Path", text: Binding(get: { path }, set: { step.scope = .path($0) }), prompt: Text("tests/Feature/Billing"))
+                    .font(.body.monospaced())
+                Button("Choose…") { choosePath() }
+            }
+        case .group(let name):
+            let groups = session.catalog?.allGroups ?? []
+            if groups.isEmpty {
+                TextField("Group", text: Binding(get: { name }, set: { step.scope = .group($0) }))
+            } else {
+                Picker("Group", selection: Binding(get: { name }, set: { step.scope = .group($0) })) {
+                    ForEach(groups, id: \.self) { Text($0).tag($0) }
+                    if !groups.contains(name) { Text(name.isEmpty ? "—" : name).tag(name) }
+                }
+            }
+        case .tests(let tests):
+            LabeledContent("Tests", value: tests.isEmpty ? "None" : "\(tests.count): \(tests.prefix(3).map(\.name).joined(separator: ", "))\(tests.count > 3 ? "…" : "")")
+        case .all:
+            EmptyView()
+        }
+    }
+
+    /// Folder or file inside the project, stored relative to its root.
+    private func choosePath() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.directoryURL = session.root.appendingPathComponent("tests")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let root = session.root.standardizedFileURL.path + "/"
+        let path = url.standardizedFileURL.path
+        if path.hasPrefix(root) { step.scope = .path(String(path.dropFirst(root.count))) }
+    }
+}

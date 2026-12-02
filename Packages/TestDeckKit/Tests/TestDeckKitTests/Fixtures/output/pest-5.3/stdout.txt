@@ -1,0 +1,84 @@
+
+   FAIL  Tests\Feature\CasesTest - 1 todo
+  - it is skipped → not now                                              0.01s  
+  ↓ it is a todo
+  ⨯ it throws
+  ⨯ it compares strings                                                  0.01s  
+  ✓ it checks evens with dataset "two"
+  ⨯ it checks evens with dataset "three"
+
+   FAIL  Tests\Feature\UserTest
+  ✓ adds numbers                                                         0.01s  
+  ⨯ adds numbers twice
+  ✓ it handles (special) chars: a.b
+  ✓ it uses a dataset with (1)
+  ✓ it uses a dataset with (2)
+  ✓ profile → it shows the profile
+  ────────────────────────────────────────────────────────────────────────────  
+   FAILED  Tests\Feature\CasesTest > it throws               RuntimeException   
+  kaboom
+
+  at tests/Feature/CasesTest.php:4
+      1▕ <?php
+      2▕ it('is skipped')->skip('not now');
+      3▕ it('is a todo')->todo();
+  ➜   4▕ it('throws', function () { throw new RuntimeException('kaboom'); });
+      5▕ it('compares strings', fn () => expect('hello world')->toBe('hello there'));
+      6▕ it('checks evens', fn (int $n) => expect($n % 2)->toBe(0))->with(['two' => 2, 'three' => 3]);
+      7▕
+
+  1   tests/Feature/CasesTest.php:4
+
+  ────────────────────────────────────────────────────────────────────────────  
+   FAILED  Tests\Feature\CasesTest > it compares strings                        
+  Failed asserting that two strings are identical.
+  -'hello there'
+  +'hello world'
+  
+
+  at tests/Feature/CasesTest.php:5
+      1▕ <?php
+      2▕ it('is skipped')->skip('not now');
+      3▕ it('is a todo')->todo();
+      4▕ it('throws', function () { throw new RuntimeException('kaboom'); });
+  ➜   5▕ it('compares strings', fn () => expect('hello world')->toBe('hello there'));
+      6▕ it('checks evens', fn (int $n) => expect($n % 2)->toBe(0))->with(['two' => 2, 'three' => 3]);
+      7▕
+
+  1   tests/Feature/CasesTest.php:5
+
+  ────────────────────────────────────────────────────────────────────────────  
+   FAILED  Tests\Feature\CasesTest > it checks evens with dataset "three"       
+  Failed asserting that 1 is identical to 0.
+
+  at tests/Feature/CasesTest.php:6
+      2▕ it('is skipped')->skip('not now');
+      3▕ it('is a todo')->todo();
+      4▕ it('throws', function () { throw new RuntimeException('kaboom'); });
+      5▕ it('compares strings', fn () => expect('hello world')->toBe('hello there'));
+  ➜   6▕ it('checks evens', fn (int $n) => expect($n % 2)->toBe(0))->with(['two' => 2, 'three' => 3]);
+      7▕
+
+  1   tests/Feature/CasesTest.php:6
+
+  ────────────────────────────────────────────────────────────────────────────  
+   FAILED  Tests\Feature\UserTest > adds numbers twice                          
+  Failed asserting that 1 is identical to 2.
+
+  at tests/Feature/UserTest.php:3
+      1▕ <?php
+      2▕ test('adds numbers', fn () => expect(2 + 2)->toBe(4));
+  ➜   3▕ test('adds numbers twice', fn () => expect(1)->toBe(2));
+      4▕ it('handles (special) chars: a.b', fn () => expect(true)->toBeTrue());
+      5▕ it('uses a dataset', fn (int $n) => expect($n)->toBeInt())->with([1, 2]);
+      6▕ describe('profile', function () {
+      7▕     it('shows the profile', fn () => expect(true)->toBeTrue());
+      8▕ });
+      9▕
+
+  1   tests/Feature/UserTest.php:3
+
+
+  Tests:    4 failed, 1 todo, 1 skipped, 6 passed (9 assertions)
+  Duration: 0.15s
+
