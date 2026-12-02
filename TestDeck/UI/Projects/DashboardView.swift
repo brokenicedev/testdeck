@@ -17,7 +17,9 @@ struct DashboardView: View {
     private var dashboard: ProjectDashboard {
         ProjectDashboard.build(catalog: session.catalog, board: session.board, runs: runs, mostFailing: mostFailing,
                                coverage: session.coverageSummaries.first?.lineRate, coverageThreshold: project.coverageThreshold,
-                               regressions: regressions)
+                               regressions: regressions,
+                               e2eTests: session.cypress?.specs.flatMap { $0.tests.map(\.discovered) } ?? [],
+                               e2eStatus: { session.status(of: $0) })
     }
 
     var body: some View {
@@ -61,7 +63,8 @@ struct DashboardView: View {
     private func kpis(_ d: ProjectDashboard) -> some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: DeckMetrics.spacingM)], spacing: DeckMetrics.spacingM) {
             StatTile(systemImage: "testtube.2", tint: DeckStyle.accent, value: "\(d.discoveredTests)", label: "Tests",
-                     caption: session.catalog.map { "\($0.fileCount) files" } ?? "Discovering…")
+                     caption: testsCaption(d))
+                .help(d.perFramework.map { "\($0.name): \($0.count) tests" }.joined(separator: "\n"))
             StatTile(systemImage: "checkmark.circle.fill", tint: .green, value: "\(d.passed)", label: "Passed",
                      caption: d.successRate.map { "Success rate \(percent($0))" } ?? "No results yet")
             StatTile(systemImage: "xmark.circle.fill", tint: d.failed > 0 ? .red : .secondary, value: "\(d.failed)", label: "Failing",
@@ -301,6 +304,21 @@ struct DashboardView: View {
         } else {
             regressions = nil
         }
+    }
+
+    /// "479 PHP · 100 E2E" (the tile is narrow; the frameworks are in the tooltip); files and
+    /// framework when there is only one kind.
+    private func testsCaption(_ d: ProjectDashboard) -> String {
+        guard session.catalog != nil || session.cypress != nil else { return "Discovering…" }
+        let e2e = d.perFramework.first { $0.name == "Cypress" }?.count ?? 0
+        if e2e > 0, d.discoveredTests > e2e {
+            return "\(d.discoveredTests - e2e) PHP · \(e2e) E2E"
+        }
+        if d.perFramework.count > 1 {
+            return d.perFramework.map { "\($0.count) \($0.name)" }.joined(separator: " · ")
+        }
+        let files = (session.catalog?.fileCount ?? 0) + (session.cypress?.specs.count ?? 0)
+        return "\(files) files" + (d.perFramework.first.map { " · \($0.name)" } ?? "")
     }
 
     private func coverageTint(_ d: ProjectDashboard) -> Color {

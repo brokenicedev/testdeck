@@ -43,6 +43,23 @@ import Testing
         #expect(d.perSuite.map(\.count) == [4])
     }
 
+    @Test func cypressTestsCountInTheTotals() {
+        let php = [DiscoveredTest(name: "a", style: .phpunitMethod, file: "A.php", line: 1),
+                   DiscoveredTest(name: "b", style: .pestFunction, file: "B.php", line: 1)]
+        let catalog = TestCatalog(runner: .pest, suites: [.init(name: "Unit", roots: [], tests: php, files: ["A.php", "B.php"])], unreadableFiles: [])
+        let e2e = ["home", "login", "users"].map { DiscoveredTest(name: $0, style: .cypress, file: "cypress/e2e/x.cy.js", line: 1) }
+        let statuses: [String: TestStatus] = [e2e[0].id: .passed, e2e[1].id: .failed]
+        let d = ProjectDashboard.build(catalog: catalog, board: TestStatusBoard(), runs: [], mostFailing: [], coverage: nil,
+                                       coverageThreshold: nil, regressions: nil,
+                                       e2eTests: e2e, e2eStatus: { statuses[$0.id] ?? .notRun })
+        #expect(d.discoveredTests == 5)
+        #expect((d.passed, d.failed, d.notRun) == (1, 1, 3))
+        #expect(d.successRate == 0.5)
+        #expect(d.perFramework.map(\.name) == ["PHPUnit", "Pest", "Cypress"])
+        #expect(d.perFramework.map(\.count) == [1, 1, 3])
+        #expect(d.perSuite.map(\.count) == [2])      // suites stay PHP; the view adds E2E · Cypress
+    }
+
     @Test func emptyProject() {
         let d = ProjectDashboard.build(catalog: nil, board: TestStatusBoard(), runs: [], mostFailing: [], coverage: nil,
                                        coverageThreshold: nil, regressions: nil)

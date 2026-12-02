@@ -66,6 +66,16 @@ struct MainWindowView: View {
             ProjectDetailView(project: project, section: $section)
                 .id(project.id)
                 .toolbar {
+                    // As in LaraDeck: back to the welcome screen (the project stays in the sidebar).
+                    ToolbarItem(placement: .navigation) {
+                        Button {
+                            selection = nil
+                        } label: {
+                            Label("Close", systemImage: "xmark")
+                        }
+                        .keyboardShortcut("w", modifiers: [.command, .shift])
+                        .help("Close project (⇧⌘W)")
+                    }
                     ToolbarItem(placement: .automatic) {
                         ProfileToolbarPicker(session: appState.session(for: project))
                     }

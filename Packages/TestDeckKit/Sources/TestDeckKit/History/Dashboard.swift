@@ -66,6 +66,9 @@ public struct ProjectDashboard: Sendable, Equatable {
     public var mostFailing: [FailingTest]
     /// Discovered tests per suite.
     public var perSuite: [(name: String, count: Int)]
+    /// Discovered tests per framework, in a fixed order, only those with tests:
+    /// PHPUnit (test methods, also when Pest runs them), Pest (test()/it()), Cypress.
+    public var perFramework: [(name: String, count: Int)] = []
     /// Regressions of the last full run compared with the run before it.
     public var regressions: Int?
 
@@ -74,18 +77,27 @@ public struct ProjectDashboard: Sendable, Equatable {
             && a.lastRun?.id == b.lastRun?.id && a.coverage == b.coverage && a.mostFailing == b.mostFailing && a.regressions == b.regressions
     }
 
+    /// `e2eTests` (Cypress) count in the totals and the status counts with `e2eStatus`; run
+    /// history, durations and slowest tests stay PHP-only (E2E runs have their own history).
     public static func build(catalog: TestCatalog?, board: TestStatusBoard, runs: [RunRecord], mostFailing: [FailingTest],
-                             coverage: Double?, coverageThreshold: Double?, regressions: Int?) -> ProjectDashboard {
-        let tests = catalog?.suites.flatMap(\.tests) ?? []
-        let statuses = tests.map { board[$0.id] }
+                             coverage: Double?, coverageThreshold: Double?, regressions: Int?,
+                             e2eTests: [DiscoveredTest] = [], e2eStatus: (DiscoveredTest) -> TestStatus = { _ in .notRun }) -> ProjectDashboard {
+        let phpTests = catalog?.suites.flatMap(\.tests) ?? []
+        let tests = phpTests + e2eTests
+        let statuses = phpTests.map { board[$0.id] } + e2eTests.map(e2eStatus)
         let passed = statuses.filter { $0 == .passed }.count
         let failed = statuses.filter { $0.isFailure || $0 == .risky }.count
         let skipped = statuses.filter { $0 == .skipped || $0 == .incomplete }.count
         let ran = passed + failed
         let full = runs.filter(\.isFullRun)
         let durations = full.prefix(20).compactMap(\.durationMs)
-        let outcomes = tests.flatMap { board.outcomes[$0.id] ?? [] }
-        return ProjectDashboard(
+        let outcomes = phpTests.flatMap { board.outcomes[$0.id] ?? [] }
+        let frameworks: [(String, Int)] = [
+            ("PHPUnit", phpTests.filter { $0.style == .phpunitMethod }.count),
+            ("Pest", phpTests.filter { $0.style == .pestFunction }.count),
+            ("Cypress", e2eTests.count),
+        ].filter { $0.1 > 0 }
+        var dashboard = ProjectDashboard(
             discoveredTests: tests.count, passed: passed, failed: failed, skipped: skipped,
             notRun: tests.count - passed - failed - skipped,
             successRate: ran > 0 ? Double(passed) / Double(ran) : nil,
@@ -100,5 +112,7 @@ public struct ProjectDashboard: Sendable, Equatable {
             mostFailing: mostFailing,
             perSuite: (catalog?.suites ?? []).map { ($0.name, $0.tests.count) },
             regressions: regressions)
+        dashboard.perFramework = frameworks
+        return dashboard
     }
 }
