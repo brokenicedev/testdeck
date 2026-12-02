@@ -2,7 +2,7 @@ import DeckDesign
 import SwiftUI
 
 /// The project's pages as glass pill tabs, inside the page (not the window toolbar, where macOS
-/// re-centers items when an inspector opens). ⌘1…⌘6.
+/// re-centers items when an inspector opens). ⌘1…⌘7.
 struct SectionTabs: View {
     @Binding var selection: ProjectSection
     @Namespace private var highlight

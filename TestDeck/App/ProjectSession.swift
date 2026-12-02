@@ -65,6 +65,15 @@ final class ProjectSession {
     @ObservationIgnored var changeBuffer: [String] = []
     @ObservationIgnored var changeDebounce: Task<Void, Never>?
 
+    // MARK: Code quality (ProjectSession+Quality.swift)
+
+    /// Pint run started in this session (running or last one).
+    var pintRun: QualityRunState?
+    /// Latest stored Pint check (survives restarts).
+    var latestPintCheck: QualityRun?
+    @ObservationIgnored let qualityStore: QualityStore?
+    @ObservationIgnored var qualityObservation: Task<Void, Never>?
+
     /// Saved run configurations of the project.
     private(set) var configurations: [RunConfiguration] = []
 
@@ -90,9 +99,9 @@ final class ProjectSession {
 
     @ObservationIgnored private let cache = TestDiscoveryCache()
     @ObservationIgnored private let profileStore: ProfileStore?
-    @ObservationIgnored private let runtime: RuntimeResolver
+    @ObservationIgnored let runtime: RuntimeResolver
     @ObservationIgnored private var observation: Task<Void, Never>?
-    @ObservationIgnored private let engine: ExecutionEngine
+    @ObservationIgnored let engine: ExecutionEngine
     @ObservationIgnored private let paths: AppPaths
     @ObservationIgnored let historyStore: HistoryStore?
     @ObservationIgnored let configurationStore: RunConfigurationStore?
@@ -106,7 +115,7 @@ final class ProjectSession {
     static let keepRunsKey = "historyKeepRuns"
 
     init(project: Project, profileStore: ProfileStore?, historyStore: HistoryStore?, configurationStore: RunConfigurationStore?,
-         coverageStore: CoverageStore?, runtime: RuntimeResolver, engine: ExecutionEngine, paths: AppPaths) {
+         coverageStore: CoverageStore?, qualityStore: QualityStore? = nil, runtime: RuntimeResolver, engine: ExecutionEngine, paths: AppPaths) {
         projectID = project.id ?? 0
         projectName = project.name
         root = project.url
@@ -115,6 +124,7 @@ final class ProjectSession {
         self.historyStore = historyStore
         self.configurationStore = configurationStore
         self.coverageStore = coverageStore
+        self.qualityStore = qualityStore
         self.runtime = runtime
         self.engine = engine
         self.paths = paths
@@ -128,6 +138,14 @@ final class ProjectSession {
             }
         }
         restoreFromHistory()
+        if let qualityStore {
+            let id = projectID
+            qualityObservation = Task { [weak self] in
+                do {
+                    for try await run in qualityStore.observeLatestCheck(projectId: id) { self?.latestPintCheck = run }
+                } catch {}
+            }
+        }
         if let coverageStore {
             let id = projectID
             coverageObservation = Task { [weak self] in
@@ -147,6 +165,7 @@ final class ProjectSession {
     }
 
     deinit {
+        qualityObservation?.cancel()
         fileWatchTask?.cancel()
         observation?.cancel()
         configurationObservation?.cancel()

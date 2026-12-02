@@ -152,6 +152,8 @@ struct CommandBox: View {
 /// Cards with what discovery found.
 struct DiscoverySections: View {
     let report: DiscoveryReport
+    /// Latest Pint check, shown under Pint in "Code quality".
+    var pintCheck: QualityRun?
 
     var body: some View {
         stack
@@ -209,7 +211,23 @@ struct DiscoverySections: View {
 
     private var quality: some View {
         DetailSection("Code quality") {
-            ForEach(report.qualityTools) { frameworkRow($0) }
+            ForEach(report.qualityTools) { tool in
+                frameworkRow(tool)
+                if tool.kind == .pint, let check = pintCheck {
+                    InfoRow(title: "Last style check", value: styleResult(check),
+                            caption: check.startedAt.formatted(.relative(presentation: .named)) + " · Quality page",
+                            status: check.status == .clean ? true : (check.status == .failed ? false : nil))
+                }
+            }
+        }
+    }
+
+    private func styleResult(_ run: QualityRun) -> String {
+        switch run.status {
+        case .clean: return "Code style OK"
+        case .issues: return run.issueCount == 1 ? "1 file to fix" : "\(run.issueCount) files to fix"
+        case .failed: return "Could not run"
+        case .cancelled: return "Stopped"
         }
     }
 

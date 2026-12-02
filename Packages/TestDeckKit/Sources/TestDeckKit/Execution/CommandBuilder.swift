@@ -69,8 +69,10 @@ public struct CommandBuilder: Sendable {
 
     /// Runs a project tool through PHP, e.g. `tool("vendor/bin/pest", ["--filter", "x"])`.
     /// Running it via the profile's php guarantees the selected PHP version is used.
-    public func tool(_ relativeBinary: String, _ arguments: [String], timeout: Duration? = nil) throws -> ProcessSpec {
-        try php([relativeBinary] + arguments + profile.extraArguments, timeout: timeout)
+    /// `profileArguments`: append the profile's extra arguments (test runner options, not for
+    /// other tools such as Pint).
+    public func tool(_ relativeBinary: String, _ arguments: [String], timeout: Duration? = nil, profileArguments: Bool = true) throws -> ProcessSpec {
+        try php([relativeBinary] + arguments + (profileArguments ? profile.extraArguments : []), timeout: timeout)
     }
 
     /// The test command plus, for container profiles, what is needed to stop it *inside* the
@@ -89,15 +91,16 @@ public struct CommandBuilder: Sendable {
 
     /// `owner` identifies the project (pid files are `<owner>-<run>.pid`); `runID` the run.
     public func trackedTool(_ relativeBinary: String, _ arguments: [String], owner: String, runID: String,
-                            timeout: Duration? = nil) throws -> TrackedCommand {
+                            timeout: Duration? = nil, profileArguments: Bool = true) throws -> TrackedCommand {
         guard profile.kind.usesDocker else {
             // Local runs: the process group is ours, Stop already reaches every child.
-            return TrackedCommand(run: try tool(relativeBinary, arguments, timeout: timeout), stop: nil, cleanupOrphans: nil)
+            return TrackedCommand(run: try tool(relativeBinary, arguments, timeout: timeout, profileArguments: profileArguments),
+                                  stop: nil, cleanupOrphans: nil)
         }
         let file = "\(Self.pidDirectory)/\(owner)-\(runID).pid"
         let php = profile.phpBinary ?? "php"
         let wrapper = "mkdir -p \(Self.pidDirectory) && echo $$ > \(file) && exec \"$@\""
-        let run = try container(["sh", "-c", wrapper, "testdeck", php, relativeBinary] + arguments + profile.extraArguments,
+        let run = try container(["sh", "-c", wrapper, "testdeck", php, relativeBinary] + arguments + (profileArguments ? profile.extraArguments : []),
                                 timeout: timeout ?? profile.timeoutSeconds.map { .seconds($0) })
         let stop = try container(["sh", "-c", Self.stopScript(files: file)], timeout: .seconds(20))
         let cleanup = try container(["sh", "-c", Self.stopScript(files: "\(Self.pidDirectory)/\(owner)-*.pid", announce: true)

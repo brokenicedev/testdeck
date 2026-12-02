@@ -5,7 +5,7 @@ import TestDeckKit
 
 /// Pages of a project, switched from the toolbar (like LaraDeck's dashboard screens).
 enum ProjectSection: String, CaseIterable, Identifiable {
-    case overview, tests, history, coverage, configurations, environments
+    case overview, tests, history, coverage, quality, configurations, environments
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -13,6 +13,7 @@ enum ProjectSection: String, CaseIterable, Identifiable {
         case .tests: "Tests"
         case .history: "History"
         case .coverage: "Coverage"
+        case .quality: "Quality"
         case .configurations: "Configurations"
         case .environments: "Environments"
         }
@@ -23,6 +24,7 @@ enum ProjectSection: String, CaseIterable, Identifiable {
         case .tests: "checklist"
         case .history: "clock.arrow.circlepath"
         case .coverage: "chart.bar.doc.horizontal"
+        case .quality: "checkmark.seal"
         case .configurations: "list.bullet.rectangle"
         case .environments: "server.rack"
         }
@@ -60,6 +62,14 @@ struct ProjectDetailView: View {
                         .padding(.bottom, DeckMetrics.spacingL)
                     activity.padding(.horizontal, DeckMetrics.pagePadding).padding(.bottom, DeckMetrics.spacingM)
                     CoverageView(project: project, session: session)
+                }
+            case .quality:
+                VStack(alignment: .leading, spacing: 0) {
+                    header(compact: true)
+                        .padding([.horizontal, .top], DeckMetrics.pagePadding)
+                        .padding(.bottom, DeckMetrics.spacingL)
+                    activity.padding(.horizontal, DeckMetrics.pagePadding).padding(.bottom, DeckMetrics.spacingM)
+                    QualityView(project: project, session: session)
                 }
             case .configurations:
                 pinnedHeaderPage {
@@ -162,7 +172,7 @@ struct ProjectDetailView: View {
                         ProblemsSection(issues: report.issues)
                         // Cards of different heights, packed in columns without gaps.
                         MasonryLayout(minColumnWidth: 360) {
-                            DiscoverySections(report: report)
+                            DiscoverySections(report: report, pintCheck: session.latestPintCheck)
                             repositorySection
                         }
                     } else {

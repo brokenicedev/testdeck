@@ -169,6 +169,26 @@ public final class AppDatabase: Sendable {
             }
         }
 
+        migrator.registerMigration("v6_quality") { db in
+            try db.create(table: "quality_run") { t in
+                t.primaryKey("id", .text)                        // UUID
+                t.column("projectId", .integer).notNull().references("project", onDelete: .cascade)
+                t.column("tool", .text).notNull()                // "pint"
+                t.column("mode", .text).notNull()                // check / fix
+                t.column("startedAt", .datetime).notNull()
+                t.column("durationMs", .double)
+                t.column("status", .text).notNull()              // clean / issues / failed / cancelled
+                t.column("detail", .text)                        // why it failed
+                t.column("issueCount", .integer).notNull()
+                t.column("errorCount", .integer).notNull()
+                t.column("profileName", .text)
+                t.column("gitBranch", .text)
+                t.column("gitSha", .text)
+                t.column("report", .jsonText)                    // PintReport
+            }
+            try db.create(index: "quality_run_project", on: "quality_run", columns: ["projectId", "tool", "startedAt"])
+        }
+
         return migrator
     }
 }
