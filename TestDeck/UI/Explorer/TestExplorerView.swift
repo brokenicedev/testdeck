@@ -15,6 +15,12 @@ struct TestExplorerView: View {
     @State private var search = ""
     @State private var suiteFilter = ""
     @State private var groupFilter = ""
+    /// Tag shown in the tree (nil: every test).
+    @State private var tagFilter: Int64?
+    /// Nodes that get a new tag (New Tag… in the context menu).
+    @State private var newTagTargets: [String]?
+    @State private var newTagName = ""
+    @State private var showTagManager = false
     @State private var statusFilter: StatusFilter = .all
     @AppStorage("explorerSort") private var sort: TestTreeSort = .source
     @State private var expanded: Set<String> = []
@@ -51,7 +57,9 @@ struct TestExplorerView: View {
 
     var body: some View {
         VStack(spacing: DeckMetrics.spacingM) {
-            RunBar(session: session, selectionCount: selection.count, collectCoverage: $collectCoverage,
+            RunBar(session: session, selectionCount: selection.count,
+                   filteredCount: isFiltered ? nodes.reduce(0) { $0 + $1.testCount } : nil,
+                   collectCoverage: $collectCoverage,
                    onRun: { runSelection() },
                    onRunPHP: { start(.all) },
                    onRunE2E: { startE2E(specs: nil) },
@@ -100,6 +108,70 @@ struct TestExplorerView: View {
         .sheet(item: $newConfiguration) { c in
             ConfigurationEditorSheet(configuration: c, session: session)
         }
+        .sheet(isPresented: $showTagManager) {
+            TagManagerSheet(session: session, tree: unfilteredNodes)
+        }
+        .alert(tr("New Tag"), isPresented: Binding(get: { newTagTargets != nil }, set: { if !$0 { newTagTargets = nil } })) {
+            TextField(tr("Name, e.g. estimate"), text: $newTagName)
+            Button(tr("Create")) { createTag() }
+            Button(tr("Cancel"), role: .cancel) { newTagTargets = nil }
+        } message: {
+            Text(tr("A tag groups PHP, JavaScript and E2E tests. On a folder or a file it also covers the tests added later."))
+        }
+        .onChange(of: session.tags) { _, tags in
+            if let id = tagFilter, !tags.contains(where: { $0.id == id }) { tagFilter = nil }
+        }
+    }
+
+    /// A filter hides some tests: the green button runs only what is shown.
+    private var isFiltered: Bool {
+        !search.isEmpty || !suiteFilter.isEmpty || !groupFilter.isEmpty || statusFilter != .all || activeTag != nil
+    }
+
+    // MARK: Tags
+
+    /// The tag picked in the filter, with its members.
+    private var activeTag: TaggedNodes? {
+        tagFilter.flatMap { id in session.tags.first { $0.id == id } }
+    }
+
+    /// The whole tree, without filters: what a tag runs.
+    private var unfilteredNodes: [TestTreeNode] {
+        guard let catalog = session.catalog else { return [] }
+        return buildNodes(catalog: catalog, suite: "", include: { _ in true })
+    }
+
+    private func createTag() {
+        guard let targets = newTagTargets else { return }
+        newTagTargets = nil
+        do {
+            try session.createTag(named: newTagName, on: targets)
+        } catch {
+            appState.show(.error, error.localizedDescription)
+        }
+    }
+
+    @ViewBuilder
+    private func tagMenu(_ targets: [TestTreeNode]) -> some View {
+        let ids = targets.map(\.id)
+        Menu(tr("Tags")) {
+            ForEach(session.tags) { tagged in
+                let on = ids.allSatisfy(tagged.nodeIds.contains)
+                Button {
+                    do { try session.setTag(tagged.tag, !on, on: ids) } catch { appState.show(.error, error.localizedDescription) }
+                } label: {
+                    if on { Label(tagged.tag.name, systemImage: "checkmark") } else { Text(tagged.tag.name) }
+                }
+            }
+            if !session.tags.isEmpty { Divider() }
+            Button(tr("New Tag…")) {
+                newTagName = ""
+                newTagTargets = ids
+            }
+            if !session.tags.isEmpty {
+                Button(tr("Manage Tags…")) { showTagManager = true }
+            }
+        }
     }
 
     @ViewBuilder
@@ -142,8 +214,16 @@ struct TestExplorerView: View {
     /// Run All / Run Selection: PHP nodes with PHPUnit / Pest, Vitest / Jest and Cypress nodes
     /// with their runner (all in the project's queue, one after the other).
     private func runSelection() {
-        let index = Self.index(nodes)
+        let shown = nodes
+        let index = Self.index(shown)
         let selected = selection.compactMap { index[$0] }
+        if isFiltered {
+            // What is on screen: the filtered tree, or the selection inside it.
+            let full = TestTagging.counts(unfilteredNodes)
+            let targets = TestTagging.runnable(selected.isEmpty ? shown : selected, fullCounts: full)
+            if !targets.isEmpty { run(nodes: targets) }
+            return
+        }
         if selected.isEmpty {
             if session.catalog?.runner != nil { start(.all) }
             else if session.jsUnit != nil { startJS(files: nil) }
@@ -288,8 +368,12 @@ struct TestExplorerView: View {
                            defaultValue: "")
             }
             if let groups = session.catalog?.allGroups, !groups.isEmpty {
-                FilterMenu(tr("Group"), systemImage: "tag", selection: $groupFilter,
+                FilterMenu(tr("Group"), systemImage: "square.grid.2x2", selection: $groupFilter,
                            options: [("", tr("All groups"))] + groups.map { ($0, $0) }, defaultValue: "")
+            }
+            if !session.tags.isEmpty {
+                FilterMenu(tr("Tag"), systemImage: "tag", selection: $tagFilter,
+                           options: [(nil, tr("All tags"))] + session.tags.map { (Optional($0.id), $0.tag.name) }, defaultValue: nil)
             }
             if !session.board.isEmpty || !session.cypressResults.isEmpty || !session.jsUnitResults.isEmpty || !session.playwrightResults.isEmpty {
                 FilterMenu(tr("Status"), systemImage: "line.3.horizontal.decrease.circle", selection: $statusFilter,
@@ -397,8 +481,6 @@ struct TestExplorerView: View {
 
     private var nodes: [TestTreeNode] {
         guard let catalog = session.catalog else { return [] }
-        let filteredCatalog = suiteFilter.isEmpty ? catalog
-            : TestCatalog(runner: catalog.runner, suites: catalog.suites.filter { $0.name == suiteFilter }, unreadableFiles: [])
         let include: (DiscoveredTest) -> Bool = { test in
             statusFilter.matches(session.status(of: test))
                 && (groupFilter.isEmpty || test.groups.contains(groupFilter))
@@ -406,6 +488,13 @@ struct TestExplorerView: View {
                     || (test.className?.matchesFilter(search) ?? false)
                     || test.describePath.contains { $0.matchesFilter(search) })
         }
+        let nodes = buildNodes(catalog: catalog, suite: suiteFilter, include: include)
+        return activeTag.map { TestTagging.filter(nodes, members: $0.nodeIds) } ?? nodes
+    }
+
+    private func buildNodes(catalog: TestCatalog, suite suiteFilter: String, include: @escaping (DiscoveredTest) -> Bool) -> [TestTreeNode] {
+        let filteredCatalog = suiteFilter.isEmpty ? catalog
+            : TestCatalog(runner: catalog.runner, suites: catalog.suites.filter { $0.name == suiteFilter }, unreadableFiles: [])
         let phpSuiteShown = suiteFilter.isEmpty || !extraSuites.contains(suiteFilter)
         var nodes = phpSuiteShown ? TestTreeBuilder.build(filteredCatalog, sort: sort, include: include) : []
         // JavaScript unit tests: one more suite.
@@ -425,15 +514,43 @@ struct TestExplorerView: View {
         return nodes
     }
 
+    /// The rows on screen: every node whose ancestors are all expanded, with its depth.
+    static func visibleRows(_ nodes: [TestTreeNode], expanded: Set<String>, all: Bool,
+                            depth: Int = 0) -> [(node: TestTreeNode, depth: Int)] {
+        nodes.flatMap { node -> [(node: TestTreeNode, depth: Int)] in
+            var rows = [(node: node, depth: depth)]
+            if let children = node.children, all || expanded.contains(node.id) {
+                rows += visibleRows(children, expanded: expanded, all: all, depth: depth + 1)
+            }
+            return rows
+        }
+    }
+
+    /// ← / → close or open the selected folders, files and classes, like a disclosure triangle.
+    private func setExpanded(_ open: Bool) -> KeyPress.Result {
+        let index = Self.index(nodes)
+        let containers = selection.filter { index[$0]?.children != nil }
+        guard !containers.isEmpty else { return .ignored }
+        if open { expanded.formUnion(containers) } else { expanded.subtract(containers) }
+        return .handled
+    }
+
     private func tree(_ catalog: TestCatalog) -> some View {
         let nodes = self.nodes
         let index = Self.index(nodes)
+        // A flat list of the visible rows: nested DisclosureGroups in a List sometimes draw
+        // rows on top of each other on macOS when branches open or statuses change.
+        let rows = Self.visibleRows(nodes, expanded: expanded, all: !search.isEmpty)
         return List(selection: $selection) {
-            ForEach(nodes) { node in
-                TestTreeRow(node: node, session: session, expanded: $expanded, forceExpanded: !search.isEmpty)
+            ForEach(rows, id: \.node.id) { row in
+                TestTreeRow(node: row.node, depth: row.depth, session: session, expanded: $expanded,
+                            forceExpanded: !search.isEmpty)
+                    .tag(row.node.id)
             }
             .listRowSeparator(.hidden)
         }
+        .onKeyPress(.rightArrow) { setExpanded(true) }
+        .onKeyPress(.leftArrow) { setExpanded(false) }
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 26)
@@ -482,6 +599,7 @@ struct TestExplorerView: View {
                 newConfiguration = RunConfiguration(projectId: session.projectID, name: scope.title, steps: [.init(scope: scope)])
             }
         }
+        tagMenu(targets)
         Divider()
         if node.file != nil {
             Button(tr("Open in {1}", "\(ExternalApps.preferredEditor?.name ?? tr("Editor"))")) { open(node) }
@@ -542,6 +660,8 @@ struct TestExplorerView: View {
 private struct RunBar: View {
     let session: ProjectSession
     let selectionCount: Int
+    /// Tests shown by the filters (nil: no filter).
+    let filteredCount: Int?
     @Binding var collectCoverage: Bool
     let onRun: () -> Void
     let onRunPHP: () -> Void
@@ -556,7 +676,8 @@ private struct RunBar: View {
     let onStop: () -> Void
 
     private var runTitle: String {
-        switch selectionCount {
+        if selectionCount == 0, let filteredCount { return tr("Run Filtered ({1})", "\(filteredCount)") }
+        return switch selectionCount {
         case 0: tr("Run All")
         case 1: tr("Run Selection")
         default: tr("Run Selection ({1})", "\(selectionCount)")
@@ -573,7 +694,7 @@ private struct RunBar: View {
                 .buttonStyle(.borderedProminent)
                 .tint(.green)
                 .keyboardShortcut("r", modifiers: .command)
-                .disabled(!canRunPHP && !canRunE2E && !canRunJS && !canRunPW)
+                .disabled((!canRunPHP && !canRunE2E && !canRunJS && !canRunPW) || filteredCount == 0)
                 .help(runHelp)
 
                 if session.cypress != nil || session.jsUnit != nil || session.playwright != nil {
@@ -721,6 +842,7 @@ private struct RunBar: View {
     }
 
     private var runHelp: String {
+        if selectionCount == 0, filteredCount != nil { return tr("Run the tests shown by the filters: PHP, then JavaScript, then E2E (⌘R)") }
         if selectionCount > 0 { return tr("Run the selection: PHP tests with PHPUnit / Pest, E2E specs with Cypress (⌘R)") }
         if canRunPHP { return tr("Run the PHP tests with {1} (⌘R)", "\(session.defaultProfile?.name ?? "")") + (canRunE2E ? ". E2E specs from the E2E menu." : "") }
         if canRunJS { return tr("Run every {1} test (⌘R)", "\(session.jsUnit?.framework.displayName ?? "JS")") }
@@ -995,38 +1117,39 @@ private struct E2EVerdict: View {
 
 // MARK: - Tree rows
 
-/// One node and, when expanded, its children (recursive through AnyView).
+/// One row of the flattened tree: indentation, disclosure chevron and label.
 private struct TestTreeRow: View {
     let node: TestTreeNode
+    let depth: Int
     let session: ProjectSession
     @Binding var expanded: Set<String>
     let forceExpanded: Bool
 
     var body: some View {
-        if let children = node.children {
-            DisclosureGroup(isExpanded: isExpanded) {
-                ForEach(children) { child in
-                    AnyView(TestTreeRow(node: child, session: session, expanded: $expanded, forceExpanded: forceExpanded))
+        HStack(spacing: 2) {
+            Color.clear.frame(width: CGFloat(depth) * 16, height: 1)
+            if node.children != nil {
+                Button {
+                    if expanded.contains(node.id) { expanded.remove(node.id) } else { expanded.insert(node.id) }
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        .frame(width: 14, height: 14)
+                        .contentShape(Rectangle())
                 }
-                .listRowSeparator(.hidden)
-            } label: {
-                TestNodeLabel(node: node, status: session.status(of: node), outcomes: [])
+                .buttonStyle(.plain)
+                .disabled(forceExpanded)
+            } else {
+                Color.clear.frame(width: 14, height: 1)
             }
-            .tag(node.id)
-        } else {
             TestNodeLabel(node: node, status: session.status(of: node),
-                          outcomes: node.test.map { session.outcomes(of: $0) } ?? [])
-                .tag(node.id)
+                          outcomes: node.test.map { session.outcomes(of: $0) } ?? [], tags: session.tags(on: node.id))
         }
     }
 
-    private var isExpanded: Binding<Bool> {
-        Binding {
-            forceExpanded || expanded.contains(node.id)
-        } set: { open in
-            if open { expanded.insert(node.id) } else { expanded.remove(node.id) }
-        }
-    }
+    private var isOpen: Bool { forceExpanded || expanded.contains(node.id) }
 }
 
 private struct TestNodeLabel: View {
@@ -1034,6 +1157,8 @@ private struct TestNodeLabel: View {
     let status: TestStatus
     /// Latest results of a test (one per data set).
     let outcomes: [TestOutcome]
+    /// Tags put on this node.
+    var tags: [TestTag] = []
 
     private var runStatus: RunStatus { RunStatus(rawValue: status.rawValue) ?? .notRun }
 
@@ -1047,6 +1172,7 @@ private struct TestNodeLabel: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if let test = node.test { badges(test) }
+                    ForEach(tags) { Tag(text: $0.name, color: Color(hex: $0.colorHex), systemImage: "tag.fill") }
                 }
                 if let message = failureLine {
                     Text(message)
@@ -1145,9 +1271,13 @@ private struct TestNodeLabel: View {
 private struct Tag: View {
     let text: String
     let color: Color
+    var systemImage: String?
 
     var body: some View {
-        Text(text)
+        HStack(spacing: 2) {
+            if let systemImage { Image(systemName: systemImage).imageScale(.small) }
+            Text(text)
+        }
             .font(.caption2.weight(.medium))
             .foregroundStyle(color)
             .padding(.horizontal, 5)

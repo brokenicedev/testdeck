@@ -22,6 +22,7 @@ final class AppState {
     let profileStore: ProfileStore?
     let historyStore: HistoryStore?
     let configurationStore: RunConfigurationStore?
+    let tagStore: TestTagStore?
     let coverageStore: CoverageStore?
     let qualityStore: QualityStore?
     let e2eStore: E2EStore?
@@ -55,6 +56,7 @@ final class AppState {
         var profiles: ProfileStore?
         var history: HistoryStore?
         var configurations: RunConfigurationStore?
+        var tags: TestTagStore?
         var coverage: CoverageStore?
         var quality: QualityStore?
         var e2e: E2EStore?
@@ -65,6 +67,7 @@ final class AppState {
             profiles = ProfileStore(database: database)
             history = HistoryStore(database: database)
             configurations = RunConfigurationStore(database: database)
+            tags = TestTagStore(database: database)
             coverage = CoverageStore(database: database)
             quality = QualityStore(database: database)
             e2e = E2EStore(database: database)
@@ -75,6 +78,7 @@ final class AppState {
         profileStore = profiles
         historyStore = history
         configurationStore = configurations
+        tagStore = tags
         coverageStore = coverage
         qualityStore = quality
         e2eStore = e2e
@@ -165,7 +169,7 @@ final class AppState {
         if let existing = sessions[id] { return existing }
         let session = ProjectSession(project: project, profileStore: profileStore, historyStore: historyStore,
                                      configurationStore: configurationStore, coverageStore: coverageStore, qualityStore: qualityStore, e2eStore: e2eStore,
-                                     runtime: runtime, engine: engine, paths: paths)
+                                     tagStore: tagStore, runtime: runtime, engine: engine, paths: paths)
         session.onWatchingChanged = { [weak self] on in
             if on { self?.watchingProjects.insert(id) } else { self?.watchingProjects.remove(id) }
         }

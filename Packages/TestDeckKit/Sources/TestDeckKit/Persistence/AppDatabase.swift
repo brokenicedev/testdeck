@@ -281,6 +281,23 @@ public final class AppDatabase: Sendable {
                 """)
         }
 
+        migrator.registerMigration("v13_test_tags") { db in
+            // Tags the user puts on Test Explorer nodes (any runner); a tag on a folder covers
+            // the tests added later too, so members are node ids, not test ids.
+            try db.create(table: "test_tag") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("projectId", .integer).notNull().indexed().references("project", onDelete: .cascade)
+                t.column("name", .text).notNull()
+                t.column("colorHex", .text).notNull()
+                t.column("createdAt", .datetime).notNull()
+            }
+            try db.create(table: "test_tag_member") { t in
+                t.column("tagId", .integer).notNull().references("test_tag", onDelete: .cascade)
+                t.column("nodeId", .text).notNull()
+                t.primaryKey(["tagId", "nodeId"])
+            }
+        }
+
         return migrator
     }
 }

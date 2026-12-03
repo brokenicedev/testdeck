@@ -191,12 +191,16 @@ final class ProjectSession {
     /// Stored coverage reports, newest first.
     private(set) var coverageSummaries: [CoverageSummary] = []
     @ObservationIgnored private var configurationObservation: Task<Void, Never>?
+    @ObservationIgnored let tagStore: TestTagStore?
+    @ObservationIgnored private var tagObservation: Task<Void, Never>?
+    /// The project's tags with the Test Explorer nodes they were put on.
+    private(set) var tags: [TaggedNodes] = []
 
     /// Runs kept per project (Settings › General).
     static let keepRunsKey = "historyKeepRuns"
 
     init(project: Project, profileStore: ProfileStore?, historyStore: HistoryStore?, configurationStore: RunConfigurationStore?,
-         coverageStore: CoverageStore?, qualityStore: QualityStore? = nil, e2eStore: E2EStore? = nil, runtime: RuntimeResolver, engine: ExecutionEngine, paths: AppPaths) {
+         coverageStore: CoverageStore?, qualityStore: QualityStore? = nil, e2eStore: E2EStore? = nil, tagStore: TestTagStore? = nil, runtime: RuntimeResolver, engine: ExecutionEngine, paths: AppPaths) {
         projectID = project.id ?? 0
         projectName = project.name
         root = project.url
@@ -209,6 +213,7 @@ final class ProjectSession {
         self.coverageStore = coverageStore
         self.qualityStore = qualityStore
         self.e2eStore = e2eStore
+        self.tagStore = tagStore
         self.runtime = runtime
         self.engine = engine
         self.paths = paths
@@ -255,6 +260,14 @@ final class ProjectSession {
             configurationObservation = Task { [weak self] in
                 do {
                     for try await list in configurationStore.observe(projectId: id) { self?.configurations = list }
+                } catch {}
+            }
+        }
+        if let tagStore {
+            let id = projectID
+            tagObservation = Task { [weak self] in
+                do {
+                    for try await list in tagStore.observe(projectId: id) { self?.tags = list }
                 } catch {}
             }
         }
