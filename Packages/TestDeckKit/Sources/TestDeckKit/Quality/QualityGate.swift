@@ -228,7 +228,7 @@ public enum QualityGate {
         if rules.noFailingE2E, let failures = input.e2eFailures {
             let title = "No failing E2E tests"
             if !input.e2eHasResults {
-                add(.e2e, .missing, title, "Run the Cypress specs")
+                add(.e2e, .missing, title, "Run the E2E tests")
             } else {
                 failures == 0
                     ? add(.e2e, .passed, title, "No failures in the latest results")

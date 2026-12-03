@@ -56,6 +56,12 @@ struct TestExplorerView: View {
                    onRunPHP: { start(.all) },
                    onRunE2E: { startE2E(specs: nil) },
                    onRunJS: { startJS(files: nil) },
+                   onRunPlaywright: { startPlaywright(files: nil) },
+                   onOpenPlaywrightUI: {
+                       Task {
+                           do { try await session.openPlaywrightUI() } catch { appState.show(.error, error.localizedDescription) }
+                       }
+                   },
                    onRunEverything: { runEverything() },
                    onRunConfiguration: { c in
                        Task {
@@ -65,7 +71,7 @@ struct TestExplorerView: View {
                    },
                    onSaveSelection: { saveSelectionAsConfiguration() },
                    onRunFailed: { runFailed() },
-                   onStop: { Task { await session.stop(); await session.stopCypress(); await session.stopJSUnit() } })
+                   onStop: { Task { await session.stop(); await session.stopCypress(); await session.stopJSUnit(); await session.stopPlaywright() } })
             if let cypress = session.cypress {
                 E2EStrip(session: session, catalog: cypress)
             }
@@ -98,7 +104,19 @@ struct TestExplorerView: View {
 
     @ViewBuilder
     private var inspector: some View {
-        if let node = selectedNode, node.isJSUnit {
+        if let node = selectedNode, node.isPlaywright {
+            if let test = node.test, let outcome = session.playwrightResults[test.id] {
+                E2EInspector(outcome: outcome, root: session.root, onOpen: { file, line in open(file: file, line: line) },
+                             onOpenTrace: { trace in
+                                 Task {
+                                     do { try await session.openPlaywrightTrace(trace) } catch { appState.show(.error, error.localizedDescription) }
+                                 }
+                             })
+                    .padding(DeckMetrics.spacingM)
+            } else {
+                E2ENodeInspector(node: node, session: session) { run(nodes: [node]) }
+            }
+        } else if let node = selectedNode, node.isJSUnit {
             if let test = node.test, let outcome = session.jsUnitResults[test.id] {
                 E2EInspector(outcome: outcome, root: session.root) { file, line in open(file: file, line: line) }
                     .padding(DeckMetrics.spacingM)
@@ -130,6 +148,7 @@ struct TestExplorerView: View {
             if session.catalog?.runner != nil { start(.all) }
             else if session.jsUnit != nil { startJS(files: nil) }
             else if session.cypress != nil { startE2E(specs: nil) }
+            else if session.playwright != nil { startPlaywright(files: nil) }
         } else {
             run(nodes: selected)
         }
@@ -139,12 +158,16 @@ struct TestExplorerView: View {
         let php = selected.filter(\.isPHP)
         let e2e = selected.filter(\.isE2E)
         let js = selected.filter(\.isJSUnit)
+        let pw = selected.filter(\.isPlaywright)
         if !php.isEmpty { start(TestTreeNode.runScope(for: php)) }
         if !js.isEmpty {
             startJS(files: js.contains { $0.kind == .suite } ? nil : Array(Set(js.flatMap(\.tests).map(\.file))).sorted())
         }
         if !e2e.isEmpty {
             startE2E(specs: e2e.contains { $0.kind == .suite } ? nil : Array(Set(e2e.flatMap(\.tests).map(\.file))).sorted())
+        }
+        if !pw.isEmpty {
+            startPlaywright(files: pw.contains { $0.kind == .suite } ? nil : Array(Set(pw.flatMap(\.tests).map(\.file))).sorted())
         }
     }
 
@@ -154,6 +177,8 @@ struct TestExplorerView: View {
         if !files.isEmpty { startJS(files: files) }
         let specs = session.failedCypressSpecs
         if !specs.isEmpty { startE2E(specs: specs) }
+        let pwFiles = session.failedPlaywrightFiles
+        if !pwFiles.isEmpty { startPlaywright(files: pwFiles) }
     }
 
     /// PHP, then the JavaScript unit tests, then the E2E specs.
@@ -161,6 +186,15 @@ struct TestExplorerView: View {
         if session.catalog?.runner != nil, session.defaultProfile != nil { start(.all) }
         if session.jsUnit != nil, session.hasJSUnitBinary { startJS(files: nil) }
         if session.cypress != nil, session.hasCypressBinary { startE2E(specs: nil) }
+        if session.playwright != nil, session.hasPlaywrightBinary { startPlaywright(files: nil) }
+    }
+
+    private func startPlaywright(files: [String]?) {
+        let title = files.map { $0.count == 1 ? ($0[0] as NSString).lastPathComponent : "\($0.count) Playwright files" } ?? "All Playwright tests"
+        Task {
+            do { try await session.runPlaywright(files: files, title: title) }
+            catch { appState.show(.error, error.localizedDescription) }
+        }
     }
 
     private func startJS(files: [String]?) {
@@ -237,14 +271,14 @@ struct TestExplorerView: View {
                 FilterMenu("Group", systemImage: "tag", selection: $groupFilter,
                            options: [("", "All groups")] + groups.map { ($0, $0) }, defaultValue: "")
             }
-            if !session.board.isEmpty || !session.cypressResults.isEmpty || !session.jsUnitResults.isEmpty {
+            if !session.board.isEmpty || !session.cypressResults.isEmpty || !session.jsUnitResults.isEmpty || !session.playwrightResults.isEmpty {
                 FilterMenu("Status", systemImage: "line.3.horizontal.decrease.circle", selection: $statusFilter,
                            options: StatusFilter.allCases.map { ($0, $0.label) }, defaultValue: .all)
             }
             FilterMenu("Sort", systemImage: "arrow.up.arrow.down", selection: $sort,
                        options: [(.source, "Source order"), (.name, "Name")], defaultValue: .source)
             Spacer(minLength: DeckMetrics.spacingM)
-            if let catalog = session.catalog, catalog.testCount + (session.cypress?.testCount ?? 0) + (session.jsUnit?.testCount ?? 0) > 0 {
+            if let catalog = session.catalog, catalog.testCount + otherTestCount > 0 {
                 Text(summary(catalog))
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -264,21 +298,30 @@ struct TestExplorerView: View {
     }
 
     private static let e2eSuiteName = "E2E · Cypress"
+    private static let playwrightSuiteName = "E2E · Playwright"
+
+    /// JavaScript, Cypress and Playwright tests.
+    private var otherTestCount: Int {
+        (session.cypress?.testCount ?? 0) + (session.jsUnit?.testCount ?? 0) + (session.playwright?.testCount ?? 0)
+    }
 
     private var jsSuiteName: String? { session.jsUnit.map { "JS · \($0.framework.displayName)" } }
 
     /// The JavaScript suites shown after the PHP ones.
     private var extraSuites: [String] {
-        [jsSuiteName, session.cypress == nil ? nil : Self.e2eSuiteName].compactMap { $0 }
+        [jsSuiteName, session.cypress == nil ? nil : Self.e2eSuiteName, session.playwright == nil ? nil : Self.playwrightSuiteName]
+            .compactMap { $0 }
     }
 
     private func summary(_ catalog: TestCatalog) -> String {
         let shown = nodes.reduce(0) { $0 + $1.testCount }
-        let e2e = session.cypress?.testCount ?? 0
+        let cypress = session.cypress?.testCount ?? 0
+        let pw = session.playwright?.testCount ?? 0
+        let e2e = cypress + pw
         let js = session.jsUnit?.testCount ?? 0
         let total = catalog.testCount + e2e + js
         let runners = [catalog.runner.map { $0 == .pest ? "Pest" : "PHPUnit" }, js > 0 ? session.jsUnit?.framework.displayName : nil,
-                       e2e > 0 ? "Cypress" : nil].compactMap { $0 }
+                       cypress > 0 ? "Cypress" : nil, pw > 0 ? "Playwright" : nil].compactMap { $0 }
             .joined(separator: " + ")
         if shown == total {
             if e2e + js == 0 { return "\(catalog.testCount) tests · \(catalog.fileCount) files · \(runners)" }
@@ -293,7 +336,7 @@ struct TestExplorerView: View {
     @ViewBuilder
     private var content: some View {
         if let catalog = session.catalog {
-            if catalog.runner == nil, session.cypress == nil, session.jsUnit == nil {
+            if catalog.runner == nil, session.cypress == nil, session.jsUnit == nil, session.playwright == nil {
                 emptyCard {
                     ContentUnavailableView {
                         Label("No PHP test framework", systemImage: "testtube.2")
@@ -308,7 +351,7 @@ struct TestExplorerView: View {
                         .buttonStyle(.borderedProminent)
                     }
                 }
-            } else if catalog.testCount == 0, (session.cypress?.testCount ?? 0) == 0, (session.jsUnit?.testCount ?? 0) == 0 {
+            } else if catalog.testCount == 0, otherTestCount == 0 {
                 emptyCard {
                     ContentUnavailableView {
                         Label("No tests found", systemImage: "doc.text.magnifyingglass")
@@ -349,6 +392,10 @@ struct TestExplorerView: View {
         if let jsUnit = session.jsUnit, suiteFilter.isEmpty || suiteFilter == jsSuiteName,
            let js = TestTreeBuilder.buildJSUnit(jsUnit, sort: sort, include: include) {
             nodes.append(js)
+        }
+        if let playwright = session.playwright, suiteFilter.isEmpty || suiteFilter == Self.playwrightSuiteName,
+           let pw = TestTreeBuilder.buildPlaywright(playwright, sort: sort, include: include) {
+            nodes.append(pw)
         }
         // Browser tests: one more suite, shown with every suite or when picked in the filter.
         if let cypress = session.cypress, suiteFilter.isEmpty || suiteFilter == Self.e2eSuiteName,
@@ -401,12 +448,14 @@ struct TestExplorerView: View {
         Button(selected.count > 1 ? "Run \(selected.count) Items"
                : node.isE2E && node.kind != .file && node.kind != .suite ? "Run Spec with Cypress"
                : node.isJSUnit && node.kind != .file && node.kind != .suite ? "Run File with \(session.jsUnit?.framework.displayName ?? "Node")"
+               : node.isPlaywright && node.kind != .file && node.kind != .suite ? "Run File with Playwright"
                : "Run") {
             run(nodes: targets)
         }
         .disabled((targets.contains(where: \.isPHP) && session.defaultProfile == nil)
                   || (targets.contains(where: \.isE2E) && !session.hasCypressBinary)
-                  || (targets.contains(where: \.isJSUnit) && !session.hasJSUnitBinary))
+                  || (targets.contains(where: \.isJSUnit) && !session.hasJSUnitBinary)
+                  || (targets.contains(where: \.isPlaywright) && !session.hasPlaywrightBinary))
         if targets.allSatisfy(\.isPHP) {
             Button("Save as Run Configuration…") {
                 let scope = TestTreeNode.runScope(for: targets)
@@ -478,6 +527,8 @@ private struct RunBar: View {
     let onRunPHP: () -> Void
     let onRunE2E: () -> Void
     let onRunJS: () -> Void
+    let onRunPlaywright: () -> Void
+    let onOpenPlaywrightUI: () -> Void
     let onRunEverything: () -> Void
     let onRunConfiguration: (RunConfiguration) -> Void
     let onSaveSelection: () -> Void
@@ -502,10 +553,10 @@ private struct RunBar: View {
                 .buttonStyle(.borderedProminent)
                 .tint(.green)
                 .keyboardShortcut("r", modifiers: .command)
-                .disabled(!canRunPHP && !canRunE2E && !canRunJS)
+                .disabled(!canRunPHP && !canRunE2E && !canRunJS && !canRunPW)
                 .help(runHelp)
 
-                if session.cypress != nil || session.jsUnit != nil {
+                if session.cypress != nil || session.jsUnit != nil || session.playwright != nil {
                     Menu {
                         Button("Run PHP Tests", action: onRunPHP).disabled(!canRunPHP)
                         if let js = session.jsUnit {
@@ -514,8 +565,15 @@ private struct RunBar: View {
                         if session.cypress != nil {
                             Button("Run All E2E Specs (Cypress)", action: onRunE2E).disabled(!canRunE2E)
                         }
+                        if session.playwright != nil {
+                            Button("Run All Playwright Tests", action: onRunPlaywright).disabled(!canRunPW)
+                        }
                         Divider()
-                        Button(everythingTitle, action: onRunEverything).disabled([canRunPHP, canRunJS, canRunE2E].filter { $0 }.count < 2)
+                        Button(everythingTitle, action: onRunEverything).disabled([canRunPHP, canRunJS, canRunE2E, canRunPW].filter { $0 }.count < 2)
+                        if session.playwright != nil {
+                            Divider()
+                            Button("Open Playwright UI Mode", action: onOpenPlaywrightUI).disabled(!session.hasPlaywrightBinary)
+                        }
                     } label: {
                         Label("Runners", systemImage: "square.stack.3d.down.right")
                     }
@@ -550,7 +608,7 @@ private struct RunBar: View {
                 .buttonStyle(.deckOutline(accent: .orange))
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled((session.failedTests.isEmpty || session.defaultProfile == nil) && session.failedCypressSpecs.isEmpty
-                          && session.failedJSUnitFiles.isEmpty
+                          && session.failedJSUnitFiles.isEmpty && session.failedPlaywrightFiles.isEmpty
                           || session.isAnyRunActive)
                 .help("Run again only the tests that failed (⇧⌘R)")
 
@@ -601,9 +659,16 @@ private struct RunBar: View {
     private var canRunPHP: Bool { session.catalog?.runner != nil && session.defaultProfile != nil }
     private var canRunE2E: Bool { session.cypress != nil && session.hasCypressBinary }
     private var canRunJS: Bool { session.jsUnit != nil && session.hasJSUnitBinary }
+    /// Runners that need Node, not a PHP environment.
+    private var nodeRunners: [String] {
+        [session.jsUnit?.framework.displayName, session.cypress == nil ? nil : "Cypress", session.playwright == nil ? nil : "Playwright"]
+            .compactMap { $0 }
+    }
+
+    private var canRunPW: Bool { session.playwright != nil && session.hasPlaywrightBinary }
 
     private var everythingTitle: String {
-        let names = [canRunPHP ? "PHP" : nil, canRunJS ? "JS" : nil, canRunE2E ? "E2E" : nil].compactMap { $0 }
+        let names = [canRunPHP ? "PHP" : nil, canRunJS ? "JS" : nil, canRunE2E ? "Cypress" : nil, canRunPW ? "Playwright" : nil].compactMap { $0 }
         return names.count < 2 ? "Run Everything" : "Run Everything: " + names.joined(separator: ", then ")
     }
 
@@ -620,12 +685,15 @@ private struct RunBar: View {
         if canRunPHP { return "Run the PHP tests with \(session.defaultProfile?.name ?? "") (⌘R)" + (canRunE2E ? ". E2E specs from the E2E menu." : "") }
         if canRunJS { return "Run every \(session.jsUnit?.framework.displayName ?? "JS") test (⌘R)" }
         if canRunE2E { return "Run every E2E spec with Cypress (⌘R)" }
+        if canRunPW { return "Run every Playwright test (⌘R)" }
         return "Create an execution profile first"
     }
 
     @ViewBuilder
     private var status: some View {
-        if session.jsUnitRunIsLatest, let run = session.jsUnitRun {
+        if session.playwrightRunIsLatest, let run = session.playwrightRun {
+            PlaywrightRunStatus(run: run)
+        } else if session.jsUnitRunIsLatest, let run = session.jsUnitRun {
             JSUnitRunStatus(run: run)
         } else if session.cypressRunIsLatest, let run = session.cypressRun {
             CypressRunStatus(session: session, run: run)
@@ -661,8 +729,8 @@ private struct RunBar: View {
         } else {
             VStack(alignment: .leading, spacing: 1) {
                 Text("No run yet").font(.body.weight(.semibold))
-                Text(session.catalog?.runner == nil && session.jsUnit != nil
-                     ? "\(session.jsUnit!.framework.displayName) runs on this Mac"
+                Text(session.catalog?.runner == nil && !nodeRunners.isEmpty
+                     ? nodeRunners.joined(separator: " and ") + " run on this Mac"
                      : session.defaultProfile.map { "Tests run with \($0.name)" } ?? "Create an execution profile in Environments")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -813,6 +881,56 @@ private struct JSUnitRunStatus: View {
         var parts = [run.framework.displayName]
         if let d = run.duration { parts.append(d.formatted(.units(allowed: [.minutes, .seconds, .milliseconds], width: .narrow, maximumUnitCount: 2))) }
         if let c = run.lineCoverage { parts.append(String(format: "coverage %.1f%%", c * 100)) }
+        if let detail = run.detail { parts.append(detail) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Run bar status of a Playwright run: tests done (live), then the verdict.
+private struct PlaywrightRunStatus: View {
+    let run: PlaywrightRunState
+
+    var body: some View {
+        HStack(spacing: DeckMetrics.spacingL) {
+            switch run.phase {
+            case .queued, .running:
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: DeckMetrics.spacingS) {
+                        ProgressView().controlSize(.small)
+                        Text(run.phase == .queued ? "E2E · waiting for the run in progress" : "E2E · " + (run.current ?? "starting Playwright…"))
+                            .font(.body.weight(.semibold))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        if let total = run.total {
+                            Text("\(run.finished) / \(total)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
+                    ProgressView(value: Double(run.finished), total: Double(max(run.total ?? 1, 1)))
+                        .progressViewStyle(.linear)
+                        .tint(run.failed == 0 ? Color.green : Color.red)
+                        .frame(maxWidth: 260)
+                }
+            case .finished(let status):
+                E2EVerdict(status: status)
+                HStack(spacing: 6) {
+                    let passed = run.outcomes.filter { $0.status == .passed }.count
+                    let failed = run.outcomes.filter { $0.status == .failed }.count
+                    let pending = run.outcomes.filter { $0.status == .pending }.count
+                    CountPill(passed, "passed", systemImage: "checkmark", color: .green)
+                    if failed > 0 { CountPill(failed, "failed", systemImage: "xmark", color: .red) }
+                    if pending > 0 { CountPill(pending, "skipped", systemImage: "forward", color: .gray) }
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("E2E · \(run.title)").font(.callout).lineLimit(1)
+                    Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+        }
+    }
+
+    private var caption: String {
+        var parts = ["Playwright"]
+        if let d = run.duration { parts.append(d.formatted(.units(allowed: [.minutes, .seconds], width: .narrow))) }
         if let detail = run.detail { parts.append(detail) }
         return parts.joined(separator: " · ")
     }

@@ -1,0 +1,22 @@
+const { test, expect } = require('@playwright/test')
+
+test.describe('shop', () => {
+  test('shows the title', async ({ page, baseURL }) => {
+    await page.goto(baseURL + 'index.html')
+    await expect(page).toHaveTitle('Shop')
+  })
+  test('adds to the cart', async ({ page, baseURL }) => {
+    await page.goto(baseURL + 'index.html')
+    await page.click('#add')
+    await expect(page.locator('#count')).toHaveText('2', { timeout: 1500 })
+  })
+  test.skip('checkout', async () => {})
+  test.fixme('pays with card', async () => {})
+  test.describe('navigation', () => {
+    test('opens about', async ({ page, baseURL }) => {
+      await page.goto(baseURL + 'index.html')
+      await test.step('click the link', async () => { await page.click('text=About') })
+      await expect(page.locator('h1')).toHaveText('About us')
+    })
+  })
+})

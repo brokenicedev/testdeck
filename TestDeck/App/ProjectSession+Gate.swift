@@ -19,8 +19,9 @@ extension ProjectSession {
             coverage: latest, previousCoverage: previous, coverageThreshold: coverageThreshold,
             phpstan: hasPHPStan ? (latestPHPStan.map { .run($0) } ?? .notRun) : nil,
             pint: hasPint ? (latestPintCheck.map { .run($0) } ?? .notRun) : nil,
-            e2eFailures: cypress == nil ? nil : cypressResults.values.filter { $0.status == .failed }.count,
-            e2eHasResults: !cypressResults.isEmpty)
+            e2eFailures: cypress == nil && playwright == nil ? nil
+                : (cypressResults.values.filter { $0.status == .failed }.count + playwrightResults.values.filter { $0.status == .failed }.count),
+            e2eHasResults: !cypressResults.isEmpty || !playwrightResults.isEmpty)
         var withJS = inputs
         withJS.hasPHPTests = catalog?.runner != nil || !fullRuns.isEmpty
         if let jsUnit {

@@ -1,0 +1,5 @@
+const { test, expect } = require('@playwright/test')
+for (const n of [1, 2]) {
+  test(`double ${n}`, async () => { expect(n * 2).toBe(n + n) })
+}
+test('expected to fail', async () => { test.fail(); expect(1).toBe(2) })

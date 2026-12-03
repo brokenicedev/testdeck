@@ -47,9 +47,12 @@ public struct CypressOutcome: Sendable, Equatable, Codable, Identifiable {
     public var details: String?
     /// Relative to the project root.
     public var screenshots: [String]
+    /// Playwright trace (zip) of the failed attempt, for the trace viewer.
+    public var trace: String?
 
     public init(id: String, file: String, fullTitle: String, status: Status, durationMs: Double? = nil,
-                message: String? = nil, details: String? = nil, screenshots: [String] = []) {
+                message: String? = nil, details: String? = nil, screenshots: [String] = [], trace: String? = nil) {
+        self.trace = trace
         self.id = id
         self.file = file
         self.fullTitle = fullTitle
@@ -76,6 +79,9 @@ public enum CypressJUnit {
         public var durationMs: Double?
         public var message: String?
         public var details: String?
+        /// Playwright attachments (absolute paths).
+        public var screenshots: [String] = []
+        public var trace: String? = nil
     }
 
     public static func parse(_ data: Data) -> SpecResult? {

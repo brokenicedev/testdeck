@@ -45,8 +45,11 @@ public struct TestTreeNode: Identifiable, Sendable, Hashable {
     /// A Vitest / Jest node (runs with Node, not PHP).
     public var isJSUnit: Bool { id.hasPrefix(TestTreeBuilder.jsUnitSuiteID) }
 
+    /// A Playwright node (runs with Playwright, not PHP).
+    public var isPlaywright: Bool { id.hasPrefix(TestTreeBuilder.playwrightSuiteID) }
+
     /// Runs with PHPUnit / Pest.
-    public var isPHP: Bool { !isE2E && !isJSUnit }
+    public var isPHP: Bool { !isE2E && !isJSUnit && !isPlaywright }
 
     /// Every test below this node (itself for a test).
     public var tests: [DiscoveredTest] {
@@ -96,6 +99,14 @@ public enum TestTreeBuilder {
     public static func buildCypress(_ catalog: CypressCatalog, sort: TestTreeSort = .source,
                                     include: (DiscoveredTest) -> Bool = { _ in true }) -> TestTreeNode? {
         buildJavaScript(catalog.specs, style: .cypress, suiteID: cypressSuiteID, name: "E2E · Cypress", sort: sort, include: include)
+    }
+
+    /// ID of the Playwright suite node.
+    public static let playwrightSuiteID = "suite:e2e:playwright"
+
+    public static func buildPlaywright(_ catalog: PlaywrightCatalog, sort: TestTreeSort = .source,
+                                       include: (DiscoveredTest) -> Bool = { _ in true }) -> TestTreeNode? {
+        buildJavaScript(catalog.specs, style: .playwright, suiteID: playwrightSuiteID, name: "E2E · Playwright", sort: sort, include: include)
     }
 
     /// ID of the Vitest / Jest suite node.

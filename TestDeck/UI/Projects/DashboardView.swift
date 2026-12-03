@@ -19,7 +19,8 @@ struct DashboardView: View {
         ProjectDashboard.build(catalog: session.catalog, board: session.board, runs: runs, mostFailing: mostFailing,
                                coverage: session.coverageSummaries.first?.lineRate, coverageThreshold: project.coverageThreshold,
                                regressions: regressions,
-                               e2eTests: session.cypress?.specs.flatMap { $0.tests.map(\.discovered) } ?? [],
+                               e2eTests: (session.cypress?.specs.flatMap { $0.tests.map(\.discovered) } ?? [])
+                                   + (session.playwright?.specs.flatMap { $0.tests.map { $0.discovered(style: .playwright) } } ?? []),
                                e2eStatus: { session.status(of: $0) },
                                jsTests: session.jsUnit?.specs.flatMap { $0.tests.map { $0.discovered(style: .jsUnit) } } ?? [],
                                jsRunner: session.jsUnit?.framework.displayName ?? "Vitest",
@@ -275,6 +276,7 @@ struct DashboardView: View {
         d.perSuite.map { ($0.name, $0.count, false) }
             + (session.jsUnit.map { [("JS · \($0.framework.displayName)", $0.testCount, false)] } ?? [])
             + (session.cypress.map { [("E2E · Cypress", $0.testCount, true)] } ?? [])
+            + (session.playwright.map { [("E2E · Playwright", $0.testCount, true)] } ?? [])
     }
 
     private func suitesChart(_ d: ProjectDashboard) -> some View {
@@ -326,7 +328,7 @@ struct DashboardView: View {
     /// framework when there is only one kind.
     private func testsCaption(_ d: ProjectDashboard) -> String {
         guard session.catalog != nil || session.cypress != nil else { return "Discovering…" }
-        let e2e = d.perFramework.first { $0.name == "Cypress" }?.count ?? 0
+        let e2e = d.perFramework.first { $0.name == "E2E" }?.count ?? 0
         let js = session.jsUnit?.testCount ?? 0
         let php = d.discoveredTests - e2e - js
         if [php, js, e2e].filter({ $0 > 0 }).count > 1 {
@@ -336,7 +338,7 @@ struct DashboardView: View {
         if d.perFramework.count > 1 {
             return d.perFramework.map { "\($0.count) \($0.name)" }.joined(separator: " · ")
         }
-        let files = (session.catalog?.fileCount ?? 0) + (session.cypress?.specs.count ?? 0) + (session.jsUnit?.specs.count ?? 0)
+        let files = (session.catalog?.fileCount ?? 0) + (session.cypress?.specs.count ?? 0) + (session.jsUnit?.specs.count ?? 0) + (session.playwright?.specs.count ?? 0)
         return "\(files) files" + (d.perFramework.first.map { " · \($0.name)" } ?? "")
     }
 

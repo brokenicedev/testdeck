@@ -194,8 +194,8 @@ struct QualityGateRulesSheet: View {
                     if let js = session.jsUnit {
                         Toggle("No failing JS tests (latest \(js.framework.displayName) results)", isOn: $rules.noFailingJSTests)
                     }
-                    if session.cypress != nil {
-                        Toggle("No failing E2E tests (latest Cypress results)", isOn: $rules.noFailingE2E)
+                    if session.cypress != nil || session.playwright != nil {
+                        Toggle("No failing E2E tests (latest \([session.cypress == nil ? nil : "Cypress", session.playwright == nil ? nil : "Playwright"].compactMap { $0 }.joined(separator: " and ")) results)", isOn: $rules.noFailingE2E)
                     }
                 }
                 Section("Coverage") {

@@ -199,6 +199,24 @@ enum JSSource {
         return nil
     }
 
+    /// A backtick literal with `${…}` kept as written (`double ${n}`).
+    static func templateLiteral(_ chars: [Character], at i: Int) -> (String, Int)? {
+        guard i < chars.count, chars[i] == "`" else { return nil }
+        var s = ""
+        var j = i + 1
+        var depth = 0
+        while j < chars.count {
+            let c = chars[j]
+            if c == "\\", j + 1 < chars.count { s.append(chars[j + 1]); j += 2; continue }
+            if c == "$", j + 1 < chars.count, chars[j + 1] == "{" { depth += 1; s += "${"; j += 2; continue }
+            if c == "}", depth > 0 { depth -= 1 }
+            if c == "`", depth == 0 { return (s, j + 1) }
+            s.append(c)
+            j += 1
+        }
+        return nil
+    }
+
     /// Index just after `key:` (key bare or quoted). `topLevelOnly`: only at object depth ≤ 2
     /// (`module.exports = defineConfig({ key: … })`), so nested blocks are not matched.
     private static func keyPosition(_ key: String, in chars: [Character], topLevelOnly: Bool) -> Int? {

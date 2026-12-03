@@ -68,7 +68,7 @@ public enum PHPRunArguments {
         case .phpunitMethod:
             // "Tests\Unit\MathTest::test_addition" (data sets add " with data set …")
             return "\(test.className ?? "")::\(test.name)"
-        case .pestFunction, .cypress, .jsUnit:
+        case .pestFunction, .cypress, .jsUnit, .playwright:
             return test.name
         }
     }

@@ -223,9 +223,14 @@ public enum JSUnitResults {
     /// test (failed if any row failed); results of tests not found statically keep their own id.
     /// A file that could not run fails all its tests.
     public static func outcomes(_ report: Report, catalog: JSUnitCatalog) -> [CypressOutcome] {
+        outcomes(report, specs: catalog.specs)
+    }
+
+    /// Same mapping for any statically parsed JavaScript test files (Playwright too).
+    public static func outcomes(_ report: Report, specs catalogSpecs: [CypressCatalog.Spec]) -> [CypressOutcome] {
         var byTitle: [String: CypressTest] = [:]
         var templates: [(file: String, regex: NSRegularExpression, test: CypressTest)] = []
-        for spec in catalog.specs {
+        for spec in catalogSpecs {
             for test in spec.tests {
                 byTitle[spec.file + "\n" + test.fullTitle] = test
                 if test.isEach, let regex = templateRegex(test.fullTitle) { templates.append((spec.file, regex, test)) }
@@ -240,6 +245,8 @@ public enum JSUnitResults {
                     existing.status = .failed
                     existing.message = o.message
                     existing.details = o.details
+                    existing.screenshots = o.screenshots
+                    existing.trace = o.trace
                 } else if existing.status == .pending, o.status == .passed {
                     existing.status = .passed
                 }
@@ -254,15 +261,15 @@ public enum JSUnitResults {
             for c in spec.cases {
                 let test = byTitle[spec.file + "\n" + c.fullTitle] ?? templates.first { t in
                     t.file == spec.file && t.regex.firstMatch(in: c.fullTitle, range: NSRange(c.fullTitle.startIndex..., in: c.fullTitle)) != nil
-                }?.test ?? eachTest(in: catalog, file: spec.file, fullTitle: c.fullTitle)
+                }?.test ?? eachTest(in: catalogSpecs, file: spec.file, fullTitle: c.fullTitle)
                 let message = test?.isEach == true && c.status == .failed ? c.message.map { "\(c.fullTitle): \($0)" } : c.message
                 add(CypressOutcome(id: test?.id ?? spec.file + "::" + c.fullTitle, file: spec.file,
                                    fullTitle: test?.fullTitle ?? c.fullTitle, status: c.status, durationMs: c.durationMs,
-                                   message: message, details: c.details))
+                                   message: message, details: c.details, screenshots: c.screenshots, trace: c.trace))
             }
         }
         for (file, message) in report.fileErrors.sorted(by: { $0.key < $1.key }) {
-            let tests = catalog.specs.first { $0.file == file }?.tests ?? []
+            let tests = catalogSpecs.first { $0.file == file }?.tests ?? []
             // Jest starts with "● Test suite failed to run": the cause is the next line.
             let first = message.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
                 .first { !$0.isEmpty && !$0.hasPrefix("●") }
@@ -280,8 +287,8 @@ public enum JSUnitResults {
 
     /// A row whose title the template does not explain (the runner formats some placeholders its
     /// own way): the only `.each` test of the innermost describe that contains it.
-    static func eachTest(in catalog: JSUnitCatalog, file: String, fullTitle: String) -> CypressTest? {
-        let each = catalog.specs.first { $0.file == file }?.tests.filter(\.isEach) ?? []
+    static func eachTest(in specs: [CypressCatalog.Spec], file: String, fullTitle: String) -> CypressTest? {
+        let each = specs.first { $0.file == file }?.tests.filter(\.isEach) ?? []
         let containing = each.filter { $0.describePath.isEmpty || fullTitle.hasPrefix($0.describePath.joined(separator: " ") + " ") }
         guard let depth = containing.map(\.describePath.count).max() else { return nil }
         let innermost = containing.filter { $0.describePath.count == depth }
@@ -293,6 +300,7 @@ public enum JSUnitResults {
         // Placeholders become a marker before escaping; "%%" prints a literal "%".
         let any = "\u{2}", percent = "\u{1}"
         var t = template.replacingOccurrences(of: "%%", with: percent)
+        t = t.replacingOccurrences(of: #"\$\{[^}]*\}"#, with: any, options: .regularExpression)   // `double ${n}`
         t = t.replacingOccurrences(of: #"%[sdifjoOpc#]"#, with: any, options: .regularExpression)
         t = t.replacingOccurrences(of: #"\$[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*"#, with: any, options: .regularExpression)
         guard t.contains(any) else { return nil }

@@ -12,6 +12,8 @@ public struct DiscoveredTest: Sendable, Hashable, Identifiable, Codable {
         case cypress
         /// `it()` / `test()` in a Vitest or Jest test file (JavaScript unit test, run by Node).
         case jsUnit
+        /// `test()` in a Playwright test file (browser test, run by Playwright).
+        case playwright
     }
 
     /// `<file>::<Class>::<method>` or `<file>::<describe> → <name>`.
@@ -51,7 +53,7 @@ public struct DiscoveredTest: Sendable, Hashable, Identifiable, Codable {
             id = "\(file)::\(className ?? "")::\(name)"
         case .pestFunction:
             id = "\(file)::\((describePath + [name]).joined(separator: " → "))"
-        case .cypress, .jsUnit:
+        case .cypress, .jsUnit, .playwright:
             // Same identity as `CypressTest.id`, so Cypress results map onto the tree.
             id = "\(file)::\((describePath + [name]).joined(separator: " > "))"
         }

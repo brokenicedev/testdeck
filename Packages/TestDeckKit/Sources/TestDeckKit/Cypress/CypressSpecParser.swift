@@ -44,15 +44,29 @@ public struct CypressTest: Sendable, Hashable, Identifiable, Codable {
 /// (Jest, Vitest) adds `test`, `fit` / `fdescribe`, `xtest`, `suite`, chained modifiers
 /// (`.concurrent.skip`), `.todo`, `.each(table)('title %s')`, `.skipIf(cond)` / `.runIf(cond)`.
 public enum CypressSpecParser {
-    public enum Dialect: Sendable { case mocha, jest }
+    /// Playwright: `test('t')`, `test.describe('d')`, `test.skip` / `test.fixme` / `test.only`,
+    /// `test.describe.serial` …; `test.step`, hooks and `test.use` are not tests.
+    public enum Dialect: Sendable { case mocha, jest, playwright }
 
     private static func suites(_ d: Dialect) -> Set<String> {
-        d == .mocha ? ["describe", "context", "xdescribe", "xcontext"] : ["describe", "xdescribe", "fdescribe", "suite"]
+        switch d {
+        case .mocha: ["describe", "context", "xdescribe", "xcontext"]
+        case .jest: ["describe", "xdescribe", "fdescribe", "suite"]
+        case .playwright: []
+        }
     }
 
     private static func tests(_ d: Dialect) -> Set<String> {
-        d == .mocha ? ["it", "specify", "xit", "xspecify"] : ["it", "test", "xit", "xtest", "fit", "bench"]
+        switch d {
+        case .mocha: ["it", "specify", "xit", "xspecify"]
+        case .jest: ["it", "test", "xit", "xtest", "fit", "bench"]
+        case .playwright: ["test"]
+        }
     }
+
+    /// `test.<modifier>(…)` calls with a string first argument that are not tests.
+    private static let playwrightNotTests: Set<String> = ["step", "beforeEach", "afterEach", "beforeAll", "afterAll", "use",
+                                                         "extend", "info", "setTimeout", "slow", "expect", "configure", "fail"]
 
     /// Modifiers followed by their own arguments before the title: `.each([...])('t')`.
     private static let calledModifiers: Set<String> = ["each", "skipIf", "runIf", "for"]
@@ -134,16 +148,34 @@ public enum CypressSpecParser {
                 guard j < chars.count, chars[j] == "(" else { i = j; continue }
                 j += 1
                 while j < chars.count, chars[j] == " " || chars[j] == "\n" { if chars[j] == "\n" { line += 1 }; j += 1 }
-                guard let (title, end) = JSSource.stringLiteral(chars, at: j) else { i = j; continue }
-                let todo = modifiers.contains("todo")
+                // `title ${n}` (a test in a loop): a template, like .each (not in Cypress's dialect).
+                var interpolated = false
+                var literal = JSSource.stringLiteral(chars, at: j)
+                if literal == nil, dialect != .mocha, let raw = JSSource.templateLiteral(chars, at: j) {
+                    literal = raw
+                    interpolated = true
+                }
+                guard let (title, end) = literal else { i = j; continue }
+                var isSuite = suites.contains(word)
+                if dialect == .playwright {
+                    if modifiers.first == "describe" {
+                        isSuite = true
+                        modifiers.removeFirst()
+                        if modifiers.contains("configure") { i = end; continue }
+                    } else if modifiers.contains(where: playwrightNotTests.contains) {
+                        i = end
+                        continue
+                    }
+                }
+                let todo = modifiers.contains("todo") || modifiers.contains("fixme")
                 let skipped = word.hasPrefix("x") || modifiers.contains("skip") || todo || frames.contains { $0.skipped }
                 let only = modifiers.contains("only") || word.hasPrefix("f")
-                if suites.contains(word) {
+                if isSuite {
                     pending = Frame(title: title, depth: 0, skipped: skipped, only: only || frames.contains { $0.only })
                 } else {
                     var test = CypressTest(title: title, describePath: frames.map(\.title), file: file, line: line,
                                            isSkipped: skipped, isOnly: only || frames.contains { $0.only })
-                    test.isEach = modifiers.contains("each") || modifiers.contains("for")
+                    test.isEach = modifiers.contains("each") || modifiers.contains("for") || interpolated
                     test.isTodo = todo
                     result.append(test)
                 }

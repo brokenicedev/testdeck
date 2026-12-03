@@ -48,6 +48,26 @@ enum RunNotifier {
         }
     }
 
+    static func playwrightEnded(_ run: PlaywrightRunState, status: E2ERun.Status, project: String) {
+        guard isEnabled, !NSApp.isActive, status != .cancelled else { return }
+        let passed = run.outcomes.filter { $0.status == .passed }.count
+        let failed = run.outcomes.filter { $0.status == .failed }.count
+        let body: String = switch status {
+        case .passed: "✓ \(passed) E2E tests passed"
+        case .failed: "✗ \(failed) failed, \(passed) passed"
+        default: "Playwright could not run: \(run.detail ?? "see the output")"
+        }
+        let id = run.id.uuidString, subtitle = "Playwright · " + run.title, sound = status != .passed
+        requestAuthorization {
+            let content = UNMutableNotificationContent()
+            content.title = project
+            content.subtitle = subtitle
+            content.body = body
+            if sound { content.sound = .default }
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+        }
+    }
+
     static func jsUnitEnded(_ run: JSUnitRunState, status: E2ERun.Status, project: String) {
         guard isEnabled, !NSApp.isActive, status != .cancelled else { return }
         let passed = run.outcomes.filter { $0.status == .passed }.count

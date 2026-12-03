@@ -23,6 +23,8 @@ final class ProjectSession {
     private(set) var cypress: CypressCatalog?
     /// Vitest / Jest test files, nil when the project uses neither.
     private(set) var jsUnit: JSUnitCatalog?
+    /// Playwright tests, nil when the project has no playwright.config.
+    private(set) var playwright: PlaywrightCatalog?
     /// Whether the app under test answers at the Cypress baseUrl.
     var baseURLState: BaseURLState = .unknown
     private(set) var isScanning = false
@@ -103,6 +105,10 @@ final class ProjectSession {
     var jsUnitRun: JSUnitRunState?
     /// Latest result of every Vitest / Jest test (across runs, restored from the store).
     var jsUnitResults: [String: CypressOutcome] = [:]
+    /// The Playwright run in progress or the last one of this session.
+    var playwrightRun: PlaywrightRunState?
+    /// Latest result of every Playwright test (across runs, restored from the store).
+    var playwrightResults: [String: CypressOutcome] = [:]
     /// Coverage of the Vitest / Jest runs (newest first).
     var jsCoverageSummaries: [CoverageSummary] = []
     /// `npm install` (or the project's manager) started from the Cypress strip.
@@ -129,6 +135,10 @@ final class ProjectSession {
             if let test = node.test { return jsUnitStatus(test) }
             return TestStatusBoard.aggregate(node.tests.map(jsUnitStatus))
         }
+        if node.isPlaywright {
+            if let test = node.test { return playwrightStatus(test) }
+            return TestStatusBoard.aggregate(node.tests.map(playwrightStatus))
+        }
         if let test = node.test { return board[test.id] }
         return board.status(of: node.tests)
     }
@@ -138,6 +148,7 @@ final class ProjectSession {
         switch test.style {
         case .cypress: cypressStatus(test)
         case .jsUnit: jsUnitStatus(test)
+        case .playwright: playwrightStatus(test)
         default: board[test.id]
         }
     }
@@ -146,11 +157,14 @@ final class ProjectSession {
     func outcomes(of test: DiscoveredTest) -> [TestOutcome] {
         if test.style == .cypress { return cypressResults[test.id].map { [$0.testOutcome] } ?? [] }
         if test.style == .jsUnit { return jsUnitResults[test.id].map { [$0.testOutcome] } ?? [] }
+        if test.style == .playwright { return playwrightResults[test.id].map { [$0.testOutcome] } ?? [] }
         return board.outcomes[test.id] ?? []
     }
 
     /// A PHP or a Cypress run is in progress.
-    var isAnyRunActive: Bool { isRunning || cypressRun?.isActive == true || jsUnitRun?.isActive == true }
+    var isAnyRunActive: Bool {
+        isRunning || cypressRun?.isActive == true || jsUnitRun?.isActive == true || playwrightRun?.isActive == true
+    }
 
     /// Root as the last run's process saw it, to map stack frames back to local files.
     var processRoot: String { currentRun?.processRoot ?? root.path }
@@ -209,6 +223,7 @@ final class ProjectSession {
         }
         restoreFromHistory()
         if let latest = try? e2eStore?.latestOutcomes(projectId: projectID) { cypressResults = latest }
+        if let latest = try? e2eStore?.latestOutcomes(projectId: projectID, framework: "playwright") { playwrightResults = latest }
         if let qualityStore {
             let id = projectID
             qualityObservation = Task { [weak self] in
@@ -271,7 +286,7 @@ final class ProjectSession {
         isScanning = true
         let root = root
         let cache = cache
-        let (report, catalog, usage, links, cypress, jsUnit) = await Task.detached(priority: .userInitiated) {
+        let (report, catalog, usage, links, cypress, jsUnit, playwright) = await Task.detached(priority: .userInitiated) {
             let report = ProjectScanner.scan(root)
             let catalog = TestDiscovery.discover(root: root, report: report, cache: cache)
             let cypress = report.framework(.cypress) == nil ? nil
@@ -279,11 +294,15 @@ final class ProjectSession {
             let jsUnit = JSUnitFramework.detect(report).map {
                 JSUnitCatalog.discover(root: root, config: JSUnitConfig.load(root: root, framework: $0))
             }
-            return (report, catalog, DatabaseUsageScanner.scan(root: root, catalog: catalog), PathMapper.vendorLinks(in: root), cypress, jsUnit)
+            let playwright = report.framework(.playwright) == nil ? nil
+                : PlaywrightConfig.load(root: root).map { PlaywrightCatalog.discover(root: root, config: $0) }
+            return (report, catalog, DatabaseUsageScanner.scan(root: root, catalog: catalog), PathMapper.vendorLinks(in: root),
+                    cypress, jsUnit, playwright)
         }.value
         let frameworkChanged = self.jsUnit?.framework != jsUnit?.framework
         self.cypress = cypress
         self.jsUnit = jsUnit
+        self.playwright = playwright
         if frameworkChanged { restoreJSUnit() }
         cypressEnvironment = cypress.map { CypressEnvironmentCheck.inspect(root: root, catalog: $0) }
         vendorLinks = links

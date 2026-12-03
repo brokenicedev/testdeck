@@ -171,8 +171,10 @@ struct E2ENodeInspector: View {
     var body: some View {
         let tests = node.tests
         let isJS = node.isJSUnit
-        let runner = isJS ? session.jsUnit?.framework.displayName ?? "Node" : "Cypress"
-        let results = tests.compactMap { (isJS ? session.jsUnitResults : session.cypressResults)[$0.id] }
+        let runner = isJS ? session.jsUnit?.framework.displayName ?? "Node" : node.isPlaywright ? "Playwright" : "Cypress"
+        let source = isJS ? session.jsUnitResults : node.isPlaywright ? session.playwrightResults : session.cypressResults
+        let results = tests.compactMap { source[$0.id] }
+        let canRun = isJS ? session.hasJSUnitBinary : node.isPlaywright ? session.hasPlaywrightBinary : session.hasCypressBinary
         VStack(alignment: .leading, spacing: DeckMetrics.spacingM) {
             Text(node.name).font(.headline)
             if let file = node.file { Text(file).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
@@ -185,7 +187,7 @@ struct E2ENodeInspector: View {
                 Label(node.kind == .suite ? (isJS ? "Run All JS Tests" : "Run All E2E Specs") : "Run with \(runner)", systemImage: "play.fill")
             }
             .buttonStyle(.deckOutline())
-            .disabled(session.isAnyRunActive || !(isJS ? session.hasJSUnitBinary : session.hasCypressBinary))
+            .disabled(session.isAnyRunActive || !canRun)
             Text("\(runner) runs whole \(isJS ? "test" : "spec") files here: running a test or a describe runs every test of its file.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -201,6 +203,8 @@ struct E2EInspector: View {
     let outcome: CypressOutcome
     let root: URL
     let onOpen: (String, Int?) -> Void
+    /// Playwright: opens the trace viewer.
+    var onOpenTrace: ((String) -> Void)? = nil
 
     var body: some View {
         ScrollView {
@@ -211,6 +215,13 @@ struct E2EInspector: View {
                         Text(outcome.fullTitle).font(.headline).fixedSize(horizontal: false, vertical: true)
                         Text(caption).font(.caption).foregroundStyle(.secondary)
                     }
+                }
+                if let trace = outcome.trace, let onOpenTrace {
+                    Button { onOpenTrace(trace) } label: {
+                        Label("Open Trace", systemImage: "film.stack")
+                    }
+                    .buttonStyle(.deckOutline(accent: DeckStyle.accent))
+                    .help("Open Playwright's trace viewer: every action, DOM snapshot, network request and console message of the failed attempt")
                 }
                 if let message = outcome.message {
                     Text(message)

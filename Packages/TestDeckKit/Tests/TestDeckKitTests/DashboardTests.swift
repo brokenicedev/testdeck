@@ -55,7 +55,7 @@ import Testing
         #expect(d.discoveredTests == 5)
         #expect((d.passed, d.failed, d.notRun) == (1, 1, 3))
         #expect(d.successRate == 0.5)
-        #expect(d.perFramework.map(\.name) == ["PHPUnit", "Pest", "Cypress"])
+        #expect(d.perFramework.map(\.name) == ["PHPUnit", "Pest", "E2E"])
         #expect(d.perFramework.map(\.count) == [1, 1, 3])
         #expect(d.perSuite.map(\.count) == [2])      // suites stay PHP; the view adds E2E · Cypress
     }

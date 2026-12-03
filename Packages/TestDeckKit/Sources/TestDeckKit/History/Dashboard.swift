@@ -98,7 +98,7 @@ public struct ProjectDashboard: Sendable, Equatable {
             ("PHPUnit", phpTests.filter { $0.style == .phpunitMethod }.count),
             ("Pest", phpTests.filter { $0.style == .pestFunction }.count),
             (jsRunner, jsTests.count),
-            ("Cypress", e2eTests.count),
+            ("E2E", e2eTests.count),
         ].filter { $0.1 > 0 }
         var dashboard = ProjectDashboard(
             discoveredTests: tests.count, passed: passed, failed: failed, skipped: skipped,

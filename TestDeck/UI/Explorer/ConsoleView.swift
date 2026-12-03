@@ -37,7 +37,20 @@ struct ConsolePanel: View {
                 }
             }
         } content: {
-            if session.jsUnitRunIsLatest, let js = session.jsUnitRun {
+            if session.playwrightRunIsLatest, let pw = session.playwrightRun {
+                VStack(spacing: 0) {
+                    CommandStrip(command: pw.commandLine)
+                    ScrollView {
+                        Text(pw.output.isEmpty ? "Starting Playwright…" : pw.output)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(LogPanelStyle.foreground)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(DeckMetrics.rowPaddingH)
+                    }
+                    .defaultScrollAnchor(.bottom)
+                }
+            } else if session.jsUnitRunIsLatest, let js = session.jsUnitRun {
                 VStack(spacing: 0) {
                     CommandStrip(command: js.commandLine)
                     ScrollView {
