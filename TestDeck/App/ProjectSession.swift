@@ -69,6 +69,13 @@ final class ProjectSession {
     @ObservationIgnored var changeBuffer: [String] = []
     @ObservationIgnored var changeDebounce: Task<Void, Never>?
 
+    // MARK: Pipelines (ProjectSession+Pipeline.swift)
+
+    /// The pipeline running, or the last one of this session.
+    var pipelineRun: PipelineRunState?
+    /// Test runs already saved to the history (a pipeline waits for its run to be saved).
+    @ObservationIgnored var savedRunIDs: Set<UUID> = []
+
     // MARK: Quality Gate (ProjectSession+Gate.swift)
 
     /// The project's rules and coverage threshold (kept in sync by AppState).
@@ -465,6 +472,7 @@ final class ProjectSession {
             record.gate = qualityGate(lastFullRun: record, coverage: run.collectsCoverage ? run.coverage?.lineRate : nil)
         }
         let keep = UserDefaults.standard.object(forKey: Self.keepRunsKey) as? Int ?? 200
+        defer { savedRunIDs.insert(run.id) }
         do {
             let removed = try historyStore.save(record, outcomes: outcomes, keepRuns: keep)
             Self.removeOutputFolders(removed, under: paths.runs)

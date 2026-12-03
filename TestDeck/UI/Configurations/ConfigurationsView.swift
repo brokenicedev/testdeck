@@ -4,7 +4,8 @@ import SwiftUI
 import TestDeckKit
 import UniformTypeIdentifiers
 
-/// Saved run configurations: named sequences of test steps, run with one click.
+/// Saved run configurations: named sequences of steps run with one click. Test steps only:
+/// one test run. With Pint, PHPStan, commands or the Quality Gate: a pipeline.
 struct ConfigurationsView: View {
     let project: Project
     let session: ProjectSession
@@ -15,12 +16,21 @@ struct ConfigurationsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DeckMetrics.spacingL) {
             HStack(alignment: .firstTextBaseline) {
-                Text("A configuration runs one or more test steps in order, e.g. Unit then Feature. Save one from the Tests page or create it here.")
+                Text("A configuration runs its steps in order: tests, e.g. Unit then Feature, and also Pint, PHPStan or a command, ending with the Quality Gate if you want.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("Import…", action: importFile)
                     .buttonStyle(.deckOutline)
+                if !session.configurations.contains(where: { $0.name == RunConfiguration.preCommitName }) {
+                    Button {
+                        perform { try session.saveConfiguration(session.newPreCommitCheck()) }
+                    } label: {
+                        Label("Add Pre-commit Check", systemImage: "checkmark.seal")
+                    }
+                    .buttonStyle(.deckOutline)
+                    .help("A pipeline with Pint, PHPStan (when the project has them) and all the tests, then the Quality Gate")
+                }
                 Button {
                     editing = RunConfiguration(projectId: session.projectID, name: "", steps: [.init(scope: .all)])
                 } label: {
@@ -29,6 +39,9 @@ struct ConfigurationsView: View {
                 .buttonStyle(.deckOutline(accent: DeckStyle.accent))
             }
 
+            if let pipeline = session.pipelineRun {
+                PipelineRunCard(state: pipeline, session: session)
+            }
             if session.configurations.isEmpty {
                 ContentUnavailableView {
                     Label("No run configurations", systemImage: "list.bullet.rectangle")
@@ -111,17 +124,25 @@ private struct ConfigurationCard: View {
                 if configuration.collectCoverage {
                     HeaderBadge("Coverage", systemImage: "chart.bar.doc.horizontal")
                 }
+                if configuration.applyGate {
+                    HeaderBadge("Quality Gate", systemImage: "checkmark.seal")
+                }
                 Spacer()
                 Button {
                     Task {
-                        do { try await session.run(configuration: configuration) }
-                        catch { appState.show(.error, error.localizedDescription) }
+                        if configuration.isPipeline {
+                            session.runPipeline(configuration)
+                        } else {
+                            do { try await session.run(configuration: configuration) }
+                            catch { appState.show(.error, error.localizedDescription) }
+                        }
                     }
                 } label: {
                     Label("Run", systemImage: "play.fill")
                 }
                 .buttonStyle(.deckOutline(accent: .green, compact: true))
-                .disabled(session.isRunning || session.catalog?.runner == nil || (session.defaultProfile == nil && configuration.profileId == nil))
+                .disabled(session.isRunning || session.pipelineRun?.isActive == true || (session.defaultProfile == nil && configuration.profileId == nil)
+                          || (configuration.steps.contains { $0.kind == .tests } && session.catalog?.runner == nil))
                 Button("Edit…", action: onEdit)
                     .buttonStyle(.deckOutline(compact: true))
                 Menu {
@@ -143,9 +164,12 @@ private struct ConfigurationCard: View {
                         .font(.caption.weight(.bold).monospacedDigit())
                         .frame(width: 20, height: 20)
                         .background(DeckStyle.accent.opacity(0.15), in: Circle())
-                    Image(systemName: step.scope.symbol).foregroundStyle(.secondary).frame(width: 16)
+                    Image(systemName: step.symbol).foregroundStyle(.secondary).frame(width: 16)
                     Text(step.title)
-                    if step.name != nil { Text(step.scope.title).font(.caption).foregroundStyle(.secondary) }
+                    if step.name != nil, step.kind == .tests { Text(step.scope.title).font(.caption).foregroundStyle(.secondary) }
+                    if step.name != nil, step.kind == .command, let c = step.command {
+                        Text(c).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                    }
                     Spacer()
                     if !step.extraArguments.isEmpty {
                         Text(step.extraArguments.joined(separator: " "))
@@ -156,9 +180,30 @@ private struct ConfigurationCard: View {
                 }
                 .detailRow()
             }
+            if configuration.applyGate {
+                HStack(spacing: DeckMetrics.spacingS) {
+                    Image(systemName: "checkmark.seal")
+                        .frame(width: 20, height: 20)
+                        .foregroundStyle(DeckStyle.accent)
+                    Text("Quality Gate").foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .detailRow()
+            }
             InfoRow(title: "Environment", value: profileName)
         }
         .deckCard()
+    }
+}
+
+extension RunConfiguration.Step {
+    var symbol: String {
+        switch kind {
+        case .tests: scope.symbol
+        case .pint: "paintbrush.pointed"
+        case .phpstan: "magnifyingglass.circle"
+        case .command: "terminal"
+        }
     }
 }
 
@@ -199,6 +244,7 @@ struct ConfigurationEditorSheet: View {
                     }
                     Toggle("Stop at the first failing step", isOn: $configuration.stopOnFailure)
                     Toggle("Collect code coverage", isOn: $configuration.collectCoverage)
+                    Toggle("Finish with the Quality Gate", isOn: $configuration.applyGate)
                 }
                 Section {
                     ForEach($configuration.steps) { $step in
@@ -208,15 +254,19 @@ struct ConfigurationEditorSheet: View {
                                    move: { move(step.id, by: $0) },
                                    remove: { configuration.steps.removeAll { $0.id == step.id } })
                     }
-                    Button {
-                        configuration.steps.append(.init(scope: .all))
+                    Menu {
+                        Button("Tests") { configuration.steps.append(.init(scope: .all)) }
+                        Button("Code style (Pint)") { configuration.steps.append(.init(kind: .pint)) }
+                        Button("Static analysis (PHPStan)") { configuration.steps.append(.init(kind: .phpstan)) }
+                        Button("Command") { configuration.steps.append(.init(kind: .command, command: "")) }
                     } label: {
                         Label("Add Step", systemImage: "plus")
                     }
+                    .fixedSize()
                 } header: {
                     Text("Steps, in order")
                 } footer: {
-                    Text("Each step runs the project's test runner once. Extra arguments are passed as they are, e.g. --stop-on-failure or --order-by=random.")
+                    Text("Test steps run the project's test runner; extra arguments are passed as they are, e.g. --stop-on-failure. Pint only checks (it never rewrites files), PHPStan only reads the code. Commands run in the project folder on this Mac, e.g. npm run build.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -296,18 +346,37 @@ private struct StepEditor: View {
                 Button(role: .destructive, action: remove) { Image(systemName: "trash") }
                     .buttonStyle(.borderless).disabled(count == 1).help("Remove step")
             }
-            Picker("Run", selection: kind) {
-                ForEach(Kind.allCases, id: \.self) { k in
-                    if k != .tests || kind.wrappedValue == .tests { Text(k.rawValue).tag(k) }
-                }
+            Picker("Type", selection: $step.kind) {
+                Text("Tests").tag(RunConfiguration.Step.Kind.tests)
+                Text("Code style (Pint)").tag(RunConfiguration.Step.Kind.pint)
+                Text("Static analysis (PHPStan)").tag(RunConfiguration.Step.Kind.phpstan)
+                Text("Command").tag(RunConfiguration.Step.Kind.command)
             }
-            scopeValue
-            TextField("Label", text: Binding(get: { step.name ?? "" }, set: { step.name = $0.isEmpty ? nil : $0 }),
-                      prompt: Text(step.scope.title))
-            TextField("Extra arguments", text: Binding(get: { step.extraArguments.joined(separator: " ") },
-                                                       set: { step.extraArguments = $0.split(separator: " ").map(String.init) }),
-                      prompt: Text("e.g. --stop-on-failure"))
-                .font(.body.monospaced())
+            switch step.kind {
+            case .tests:
+                Picker("Run", selection: kind) {
+                    ForEach(Kind.allCases, id: \.self) { k in
+                        if k != .tests || kind.wrappedValue == .tests { Text(k.rawValue).tag(k) }
+                    }
+                }
+                scopeValue
+                TextField("Label", text: Binding(get: { step.name ?? "" }, set: { step.name = $0.isEmpty ? nil : $0 }),
+                          prompt: Text(step.scope.title))
+                TextField("Extra arguments", text: Binding(get: { step.extraArguments.joined(separator: " ") },
+                                                           set: { step.extraArguments = $0.split(separator: " ").map(String.init) }),
+                          prompt: Text("e.g. --stop-on-failure"))
+                    .font(.body.monospaced())
+            case .command:
+                TextField("Command", text: Binding(get: { step.command ?? "" }, set: { step.command = $0 }),
+                          prompt: Text("e.g. npm run build"))
+                    .font(.body.monospaced())
+                TextField("Label", text: Binding(get: { step.name ?? "" }, set: { step.name = $0.isEmpty ? nil : $0 }),
+                          prompt: Text("Shown instead of the command"))
+            case .pint:
+                if !session.hasPint { Text("Pint is not installed: the step will be skipped.").font(.caption).foregroundStyle(.orange) }
+            case .phpstan:
+                if !session.hasPHPStan { Text("PHPStan is not installed: the step will be skipped.").font(.caption).foregroundStyle(.orange) }
+            }
         }
         .padding(.vertical, 4)
     }

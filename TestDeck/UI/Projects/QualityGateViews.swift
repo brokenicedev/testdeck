@@ -49,6 +49,8 @@ extension GateCheck.Status {
 /// The gate at the top of the dashboard: overall result and one chip per check.
 struct QualityGateCard: View {
     let gate: GateResult
+    var pipeline: PipelineRunState?
+    var onPreCommit: (() -> Void)?
     let onEditRules: () -> Void
 
     var body: some View {
@@ -75,6 +77,20 @@ struct QualityGateCard: View {
                 }
             }
             Spacer(minLength: 0)
+            if let pipeline, pipeline.isActive {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("\(pipeline.name): step \((pipeline.steps.firstIndex { $0.status == .running } ?? 0) + 1) of \(pipeline.steps.count)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else if let onPreCommit {
+                Button(action: onPreCommit) {
+                    Label("Pre-commit Check", systemImage: "play.fill")
+                }
+                .buttonStyle(.deckOutline(accent: .green, compact: true))
+                .help("Pint, PHPStan and all the tests in a row, then the Quality Gate (Configurations page)")
+            }
             Button("Rules…", action: onEditRules)
                 .buttonStyle(.deckOutline(compact: true))
         }

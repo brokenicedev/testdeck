@@ -227,6 +227,12 @@ public final class AppDatabase: Sendable {
             }
         }
 
+        migrator.registerMigration("v10_pipelines") { db in
+            try db.alter(table: "run_configuration") { t in
+                t.add(column: "applyGate", .boolean).notNull().defaults(to: false)
+            }
+        }
+
         return migrator
     }
 }

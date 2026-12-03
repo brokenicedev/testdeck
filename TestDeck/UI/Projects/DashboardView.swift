@@ -27,7 +27,10 @@ struct DashboardView: View {
         let d = dashboard
         VStack(alignment: .leading, spacing: DeckMetrics.spacingL) {
             kpis(d)
-            QualityGateCard(gate: session.qualityGate(lastFullRun: runs.first(where: \.isFullRun))) { editingGate = true }
+            QualityGateCard(gate: session.qualityGate(lastFullRun: runs.first(where: \.isFullRun)), pipeline: session.pipelineRun,
+                            onPreCommit: session.isRunning || session.defaultProfile == nil ? nil : {
+                                do { try session.runPreCommitCheck() } catch { appState.show(.error, error.localizedDescription) }
+                            }) { editingGate = true }
             if runs.isEmpty {
                 firstRunCard
             } else {
