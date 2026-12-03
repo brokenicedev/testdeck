@@ -154,6 +154,8 @@ struct DiscoverySections: View {
     let report: DiscoveryReport
     /// Latest Pint check, shown under Pint in "Code quality".
     var pintCheck: QualityRun?
+    /// Latest PHPStan analysis, shown under PHPStan / Larastan.
+    var phpstanRun: QualityRun?
 
     var body: some View {
         stack
@@ -213,12 +215,29 @@ struct DiscoverySections: View {
         DetailSection("Code quality") {
             ForEach(report.qualityTools) { tool in
                 frameworkRow(tool)
+                if tool.kind == (report.framework(.larastan) != nil ? .larastan : .phpstan), let run = phpstanRun {
+                    InfoRow(title: "Last analysis", value: analysisResult(run),
+                            caption: run.startedAt.formatted(.relative(presentation: .named)) + " · Quality page",
+                            status: run.status == .clean ? true : (run.status == .failed ? false : nil))
+                }
                 if tool.kind == .pint, let check = pintCheck {
                     InfoRow(title: "Last style check", value: styleResult(check),
                             caption: check.startedAt.formatted(.relative(presentation: .named)) + " · Quality page",
                             status: check.status == .clean ? true : (check.status == .failed ? false : nil))
                 }
             }
+        }
+    }
+
+    private func analysisResult(_ run: QualityRun) -> String {
+        switch run.status {
+        case .clean: return "No errors"
+        case .issues:
+            var text = run.issueCount == 1 ? "1 error" : "\(run.issueCount) errors"
+            if let new = run.analysis?.comparison?.newCount, new > 0 { text += " (+\(new) new)" }
+            return text
+        case .failed: return "Could not run"
+        case .cancelled: return "Stopped"
         }
     }
 

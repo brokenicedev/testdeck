@@ -1,0 +1,1 @@
+{"totals":{"errors":0,"file_errors":1},"files":{"/var/www/html/app/Broken.php":{"errors":1,"messages":[{"message":"Syntax error, unexpected T_STRING on line 1","line":1,"ignorable":false,"identifier":"phpstan.parse"}]}},"errors":[]}

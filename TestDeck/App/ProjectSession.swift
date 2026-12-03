@@ -75,6 +75,11 @@ final class ProjectSession {
     var pintRun: QualityRunState?
     /// Latest stored Pint check (survives restarts).
     var latestPintCheck: QualityRun?
+    /// PHPStan analysis started in this session (running or last one).
+    var phpstanRun: PHPStanRunState?
+    /// Latest stored PHPStan analysis (survives restarts).
+    var latestPHPStan: QualityRun?
+    @ObservationIgnored var phpstanObservation: Task<Void, Never>?
     @ObservationIgnored let qualityStore: QualityStore?
     @ObservationIgnored let e2eStore: E2EStore?
     /// The Cypress run in progress or the last one of this session.
@@ -178,6 +183,11 @@ final class ProjectSession {
                     for try await run in qualityStore.observeLatestCheck(projectId: id) { self?.latestPintCheck = run }
                 } catch {}
             }
+            phpstanObservation = Task { [weak self] in
+                do {
+                    for try await run in qualityStore.observeLatestCheck(projectId: id, tool: PHPStanCommand.tool) { self?.latestPHPStan = run }
+                } catch {}
+            }
         }
         if let coverageStore {
             let id = projectID
@@ -199,6 +209,7 @@ final class ProjectSession {
 
     deinit {
         qualityObservation?.cancel()
+        phpstanObservation?.cancel()
         fileWatchTask?.cancel()
         observation?.cancel()
         configurationObservation?.cancel()

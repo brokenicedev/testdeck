@@ -47,7 +47,7 @@ final class QualityRunState: Identifiable {
 }
 
 /// Collects a process's output from the engine's thread.
-nonisolated private final class OutputBox: @unchecked Sendable {
+nonisolated final class OutputBox: @unchecked Sendable {
     private let lock = NSLock()
     private var out = Data()
     private var err = Data()

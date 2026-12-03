@@ -212,6 +212,12 @@ public final class AppDatabase: Sendable {
             try db.create(index: "e2e_run_project", on: "e2e_run", columns: ["projectId", "framework", "startedAt"])
         }
 
+        migrator.registerMigration("v8_phpstan") { db in
+            try db.alter(table: "quality_run") { t in
+                t.add(column: "analysis", .jsonText)             // PHPStanReport (tool "phpstan")
+            }
+        }
+
         return migrator
     }
 }

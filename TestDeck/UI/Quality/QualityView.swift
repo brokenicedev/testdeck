@@ -2,9 +2,51 @@ import DeckDesign
 import SwiftUI
 import TestDeckKit
 
+/// Code quality: style with Pint and static analysis with PHPStan, one tab each.
+struct QualityView: View {
+    enum Tab: String, CaseIterable, Identifiable {
+        case style, analysis
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .style: "Code Style · Pint"
+            case .analysis: "Static Analysis · PHPStan"
+            }
+        }
+    }
+
+    let project: Project
+    let session: ProjectSession
+    @AppStorage("quality.tab") private var stored = Tab.style.rawValue
+
+    /// The stored tab, unless only the other tool is installed.
+    private var tab: Tab {
+        let t = Tab(rawValue: stored) ?? .style
+        if t == .style, !session.hasPint, session.hasPHPStan { return .analysis }
+        if t == .analysis, !session.hasPHPStan, session.hasPint { return .style }
+        return t
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DeckMetrics.spacingM) {
+            Picker("Tool", selection: Binding(get: { tab }, set: { stored = $0.rawValue })) {
+                ForEach(Tab.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.horizontal, DeckMetrics.pagePadding)
+            switch tab {
+            case .style: PintView(project: project, session: session)
+            case .analysis: PHPStanView(project: project, session: session)
+            }
+        }
+    }
+}
+
 /// Code style with Laravel Pint: the check never changes files; fixes are applied only after
 /// a confirmation that shows exactly what changes.
-struct QualityView: View {
+struct PintView: View {
     @Environment(AppState.self) private var appState
     let project: Project
     let session: ProjectSession
@@ -234,27 +276,7 @@ struct QualityView: View {
     }
 
     private func fileHeader(_ path: String, line: Int?) -> some View {
-        HStack(spacing: DeckMetrics.spacingS) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text((path as NSString).lastPathComponent).font(.headline)
-                Text((path as NSString).deletingLastPathComponent)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-            }
-            Spacer()
-            Button {
-                let url = session.root.appendingPathComponent(path)
-                Task {
-                    do { try await ExternalApps.openFile(url, line: line) }
-                    catch { appState.show(.error, error.localizedDescription) }
-                }
-            } label: {
-                Label("Open in Editor", systemImage: "arrow.up.forward.app")
-            }
-            .buttonStyle(.deckOutline())
-            .help(line.map { "Open at line \($0)" } ?? "Open the file")
-        }
+        QualityFileHeader(path: path, line: line, session: session)
     }
 
     // MARK: Actions
@@ -432,7 +454,7 @@ struct DiffTextView: View {
 
 /// Confirmation before Pint rewrites files.
 private struct FixConfirmationSheet: View {
-    let request: QualityView.FixRequest
+    let request: PintView.FixRequest
     let onFix: () -> Void
     let onCancel: () -> Void
 
@@ -519,5 +541,37 @@ struct CommandLine: View {
         .padding(.horizontal, DeckMetrics.spacingM)
         .padding(.vertical, DeckMetrics.spacingS)
         .deckCard()
+    }
+}
+
+/// File name, folder and "Open in Editor" (at `line`).
+struct QualityFileHeader: View {
+    @Environment(AppState.self) private var appState
+    let path: String
+    let line: Int?
+    let session: ProjectSession
+
+    var body: some View {
+        HStack(spacing: DeckMetrics.spacingS) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text((path as NSString).lastPathComponent).font(.headline)
+                Text((path as NSString).deletingLastPathComponent)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+            Spacer()
+            Button {
+                let url = session.root.appendingPathComponent(path)
+                Task {
+                    do { try await ExternalApps.openFile(url, line: line) }
+                    catch { appState.show(.error, error.localizedDescription) }
+                }
+            } label: {
+                Label("Open in Editor", systemImage: "arrow.up.forward.app")
+            }
+            .buttonStyle(.deckOutline())
+            .help(line.map { "Open at line \($0)" } ?? "Open the file")
+        }
     }
 }

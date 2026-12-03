@@ -24,7 +24,7 @@ final class TempDir {
             #expect(try db.tableExists("project"))
             #expect(try db.tableExists("project_group"))
             let applied = try AppDatabase.migrator.appliedMigrations(db)
-            #expect(applied == ["v1_projects", "v2_execution_profiles", "v3_history", "v4_run_configurations", "v5_coverage", "v6_quality", "v7_e2e"])
+            #expect(applied == ["v1_projects", "v2_execution_profiles", "v3_history", "v4_run_configurations", "v5_coverage", "v6_quality", "v7_e2e", "v8_phpstan"])
         }
     }
 

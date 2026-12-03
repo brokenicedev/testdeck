@@ -27,12 +27,14 @@ public struct QualityRun: Codable, Sendable, Identifiable, Equatable, FetchableR
     public var gitBranch: String?
     public var gitSha: String?
     public var report: PintReport?
+    /// PHPStan's result (tool "phpstan").
+    public var analysis: PHPStanReport?
 
     public static let databaseTableName = "quality_run"
 
     public init(id: String = UUID().uuidString, projectId: Int64, tool: String = "pint", mode: PintReport.Mode, startedAt: Date,
                 durationMs: Double?, status: Status, detail: String? = nil, profileName: String?, gitBranch: String? = nil,
-                gitSha: String? = nil, report: PintReport?) {
+                gitSha: String? = nil, report: PintReport?, analysis: PHPStanReport? = nil) {
         self.id = id
         self.projectId = projectId
         self.tool = tool
@@ -41,12 +43,13 @@ public struct QualityRun: Codable, Sendable, Identifiable, Equatable, FetchableR
         self.durationMs = durationMs
         self.status = status
         self.detail = detail
-        self.issueCount = report?.files.count ?? 0
-        self.errorCount = report?.errors.count ?? 0
+        self.issueCount = report?.files.count ?? analysis?.issues.count ?? 0
+        self.errorCount = report?.errors.count ?? analysis?.generalErrors.count ?? 0
         self.profileName = profileName
         self.gitBranch = gitBranch
         self.gitSha = gitSha
         self.report = report
+        self.analysis = analysis
     }
 }
 
@@ -73,6 +76,15 @@ public struct QualityStore: Sendable {
         try database.reader.read { db in
             try QualityRun.filter(Column("projectId") == projectId && Column("tool") == tool)
                 .order(Column("startedAt").desc).limit(limit).fetchAll(db)
+        }
+    }
+
+    /// The latest run of a tool that produced a report (full analysis), to compare with.
+    public func latestComplete(projectId: Int64, tool: String) throws -> QualityRun? {
+        try database.reader.read { db in
+            try QualityRun.filter(Column("projectId") == projectId && Column("tool") == tool
+                                  && [QualityRun.Status.clean.rawValue, QualityRun.Status.issues.rawValue].contains(Column("status")))
+                .order(Column("startedAt").desc).fetchOne(db)
         }
     }
 

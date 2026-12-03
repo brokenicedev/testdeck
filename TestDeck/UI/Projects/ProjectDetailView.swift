@@ -180,7 +180,7 @@ struct ProjectDetailView: View {
                         ProblemsSection(issues: report.issues)
                         // Cards of different heights, packed in columns without gaps.
                         MasonryLayout(minColumnWidth: 360) {
-                            DiscoverySections(report: report, pintCheck: session.latestPintCheck)
+                            DiscoverySections(report: report, pintCheck: session.latestPintCheck, phpstanRun: session.latestPHPStan)
                             repositorySection
                         }
                     } else {
