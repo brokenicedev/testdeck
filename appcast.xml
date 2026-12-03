@@ -6,6 +6,19 @@
     <description>TestDeck updates</description>
     <language>en</language>
     <item>
+      <title>0.2.0</title>
+      <pubDate>Thu, 03 Dec 2026 11:02:13 GMT</pubDate>
+      <sparkle:version>2</sparkle:version>
+      <sparkle:shortVersionString>0.2.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[<p>TestDeck 0.2.0</p><p>Italian: TestDeck is now available in English and Italian. Pick the language in Settings › General; it switches right away, independent of the macOS language.</p><p>Running indicator: a project with a run in progress shows a spinner in the sidebar, and the toolbar shows what is running (runner, test or spec, progress). Click it to open the project&#x27;s tests.</p><p>Single E2E tests: selected Cypress and Playwright tests now run on their own instead of the whole file; the other tests keep their results.</p><p>Quality Gate: a run configuration that runs every test (such as the Pre-commit check) now counts as a full run, so a green pre-commit check turns the gate green. Runs already in the History are updated.</p>]]></description>
+      <enclosure
+        url="https://github.com/brokenicedev/testdeck/releases/download/v0.2.0/TestDeck-0.2.0.dmg"
+        length="8294472"
+        type="application/octet-stream"
+        sparkle:edSignature="BUZpaLkjjtJEu8QMaD0pBaMdC4zC2skYTgN0BBGT0km6RViQEsxtZlXCh8ZcLcOQ27TIxRlakZowfgIoXOZWDw==" />
+    </item>
+    <item>
       <title>0.1.0</title>
       <pubDate>Thu, 03 Dec 2026 09:43:14 GMT</pubDate>
       <sparkle:version>1</sparkle:version>

@@ -214,7 +214,10 @@ create_dmg() {
   mkdir -p "$stage_dir"
   ditto "$APP_PATH" "$stage_dir/$APP_NAME.app"
 
+  # "Resource busy" from hdiutil is usually transient (Spotlight or XProtect reading the
+  # freshly copied app): create-dmg retries, with a short pause between attempts.
   create-dmg \
+    --hdiutil-retries 10 \
     --volname "$APP_NAME" \
     --window-pos 200 120 \
     --window-size 660 420 \
