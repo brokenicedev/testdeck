@@ -29,10 +29,10 @@ private func catalog() -> CypressCatalog {
 }
 
 @Suite struct CypressCommandTests {
-    @Test func headlessJUnitPerSpec() {
-        #expect(CypressCommand.arguments(specs: nil, reportDirectory: "/tmp/r") == [
-            "run", "--reporter", "junit", "--reporter-options", "mochaFile=/tmp/r/junit-[hash].xml,includePending=true"])
-        #expect(CypressCommand.arguments(specs: ["a.cy.js", "b.cy.js"], reportDirectory: "/r").suffix(2) == ["--spec", "a.cy.js,b.cy.js"])
+    @Test func headlessWithTestDeckReporter() {
+        #expect(CypressCommand.arguments(specs: nil, reporter: "/tmp/run/testdeck-reporter.js", reportDirectory: "/tmp/r") == [
+            "run", "--reporter", "/tmp/run/testdeck-reporter.js", "--reporter-options", "output=/tmp/r"])
+        #expect(CypressCommand.arguments(specs: ["a.cy.js", "b.cy.js"], reporter: "r.js", reportDirectory: "/r").suffix(2) == ["--spec", "a.cy.js,b.cy.js"])
     }
 
     @Test func progressLines() throws {
@@ -40,6 +40,42 @@ private func catalog() -> CypressCatalog {
         let progress = stdout.split(separator: "\n").compactMap { CypressProgress.parse(line: String($0)) }
         #expect(progress == [CypressProgress(spec: "home.cy.js", index: 1, total: 2),
                              CypressProgress(spec: "admin/users.cy.js", index: 2, total: 2)])
+    }
+}
+
+/// Lines and files as Cypress 13.17 printed and wrote them with TestDeck's reporter.
+@Suite struct CypressReporterTests {
+    let failedLine = #"##testdeck {"event":"test","file":"cypress/e2e/home.cy.js","fullTitle":"Home button fails on purpose","state":"failed","durationMs":4012,"error":{"message":"Timed out retrying after 4000ms: expected '<p#o>' to have text 'something else'\nmore","stack":"AssertionError: Timed out\n    at Context.eval (webpack://e2e-cypress/./cypress/e2e/home.cy.js:15:19)"}}"#
+
+    @Test func liveEventsMatchTheDiscoveredTests() throws {
+        let event = try #require(CypressReporter.event(line: Substring(failedLine)))
+        #expect(event.event == .test && event.state == "failed")
+        #expect(CypressReporter.event(line: "  Running:  home.cy.js   (1 of 2)") == nil)
+        let result = try #require(CypressReporter.result(of: event))
+        let outcome = try #require(CypressResults.outcomes([result], catalog: catalog()).first)
+        #expect(outcome.id == "cypress/e2e/home.cy.js::Home > button > fails on purpose")
+        #expect(outcome.status == .failed && outcome.durationMs == 4012)
+        #expect(outcome.message == "Timed out retrying after 4000ms: expected '<p#o>' to have text 'something else'")
+        #expect(outcome.details?.contains("home.cy.js:15:19") == true)
+        #expect(CypressReporter.consoleLine(event)?.hasPrefix("  ✗ Home button fails on purpose (4012 ms)") == true)
+    }
+
+    @Test func resultsFileWithAHookFailure() throws {
+        let json = #"{"file":"cypress/e2e/hooks/broken.cy.js","tests":[{"fullTitle":"Broken setup never runs A","state":"failed","error":{"message":"\"before all\" hook failed: seed failed"}},{"fullTitle":"Broken setup never runs B","state":"skipped","error":{"message":"Not run: \"before all\" hook failed"}},{"fullTitle":"After still runs","state":"passed","durationMs":6}]}"#
+        let spec = try #require(CypressReporter.parse(Data(json.utf8)))
+        #expect(spec.file == "cypress/e2e/hooks/broken.cy.js")
+        #expect(spec.cases.map(\.status) == [.failed, .pending, .passed])
+        #expect(spec.cases[1].message == "Not run: \"before all\" hook failed")
+    }
+
+    @Test func installWritesTheScript() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cy-rep-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = try CypressReporter.install(in: dir)
+        let text = try String(contentsOf: url, encoding: .utf8)
+        #expect(text.contains("module.exports = TestDeckReporter"))
+        #expect(text.contains("'##testdeck '"))
+        #expect(!text.contains("\\\\n"))
     }
 }
 

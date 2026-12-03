@@ -12,7 +12,8 @@ enum BaseURLState: Equatable {
     case unreachable(String, at: Date)
 }
 
-/// A Cypress run: progress read from the output, results from the JUnit files.
+/// A Cypress run: progress and results read live from TestDeck's reporter, final results
+/// from the files it writes per spec.
 @Observable
 final class CypressRunState: Identifiable {
     enum Phase: Equatable {
@@ -35,6 +36,8 @@ final class CypressRunState: Identifiable {
     var reported: Set<String> = []
     /// Console output, capped to the last ~400 KB.
     private(set) var output = ""
+    /// Start of a line not yet complete.
+    private var partialLine = ""
 
     init(id: UUID, title: String, specs: [String]?, commandLine: String, reportDirectory: URL) {
         self.id = id
@@ -52,6 +55,33 @@ final class CypressRunState: Identifiable {
     func append(_ text: String) {
         output += text
         if output.utf8.count > 500_000 { output = String(output.suffix(400_000)) }
+    }
+
+    /// Adds a chunk of output and returns the reporter's events it completes. Event lines
+    /// show in the console as a readable line per test.
+    func consume(_ chunk: String) -> [CypressReporter.Event] {
+        let text = partialLine + chunk
+        var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        partialLine = String(lines.removeLast())
+        var events: [CypressReporter.Event] = []
+        var shown = ""
+        for line in lines {
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix(CypressReporter.prefix.trimmingCharacters(in: .whitespaces)) {
+                guard let event = CypressReporter.event(line: line) else { continue }
+                events.append(event)
+                if let readable = CypressReporter.consoleLine(event) { shown += readable + "\n" }
+            } else {
+                shown += line + "\n"
+            }
+        }
+        if !shown.isEmpty { append(shown) }
+        return events
+    }
+
+    /// Output still waiting for its newline when the process ended.
+    func flush() {
+        if !partialLine.isEmpty, !partialLine.hasPrefix(CypressReporter.prefix) { append(partialLine) }
+        partialLine = ""
     }
 }
 
@@ -118,12 +148,13 @@ extension ProjectSession {
         guard hasCypressBinary else { throw CypressError.notInstalled }
         guard cypressRun?.isActive != true else { return }
         let id = UUID()
-        let reportDirectory = paths.runDirectory(id).appendingPathComponent("cypress-junit", isDirectory: true)
+        let reportDirectory = paths.runDirectory(id).appendingPathComponent("cypress-results", isDirectory: true)
         try FileManager.default.createDirectory(at: reportDirectory, withIntermediateDirectories: true)
+        let reporter = try CypressReporter.install(in: paths.runDirectory(id))
         var environment = await runtime.loginShellEnvironment()
         environment.merge(CypressCommand.environment) { _, new in new }
         let spec = ProcessSpec(executable: root.appendingPathComponent(CypressCommand.binary).path,
-                               arguments: CypressCommand.arguments(specs: specs, reportDirectory: reportDirectory.path),
+                               arguments: CypressCommand.arguments(specs: specs, reporter: reporter.path, reportDirectory: reportDirectory.path),
                                environment: environment, workingDirectory: root.path, timeout: .seconds(7200),
                                terminationGrace: .seconds(5))
         let state = CypressRunState(id: id, title: title, specs: specs, commandLine: spec.commandLine, reportDirectory: reportDirectory)
@@ -137,12 +168,9 @@ extension ProjectSession {
                 let text = String(decoding: data, as: UTF8.self)
                 let progress = text.split(separator: "\n").compactMap { CypressProgress.parse(line: String($0)) }.last
                 Task { @MainActor in
-                    state.append(text)
-                    if let progress {
-                        state.progress = progress
-                        // The previous spec is done: its JUnit file is written.
-                        self?.collectCypressResults(state)
-                    }
+                    let events = state.consume(text)
+                    if let progress { state.progress = progress }
+                    self?.applyCypressEvents(events, to: state)
                 }
             case .finished(let outcome, let duration):
                 Task { @MainActor in self?.finishCypress(state, outcome: outcome, duration: duration) }
@@ -156,11 +184,23 @@ extension ProjectSession {
         await engine.cancel(run.id)
     }
 
-    /// Reads the JUnit files written so far into `cypressResults`.
+    /// Results of the tests that just ended; a spec's end reads its results file (tests that
+    /// did not run because a hook failed are only there).
+    private func applyCypressEvents(_ events: [CypressReporter.Event], to state: CypressRunState) {
+        guard let cypress, !events.isEmpty else { return }
+        let results = events.compactMap(CypressReporter.result(of:))
+        for o in CypressResults.outcomes(results, catalog: cypress) {
+            cypressResults[o.id] = o
+            state.reported.insert(o.id)
+        }
+        if events.contains(where: { $0.event == .specEnd }) { collectCypressResults(state) }
+    }
+
+    /// Reads the results files written so far into `cypressResults`.
     @discardableResult
     private func collectCypressResults(_ state: CypressRunState, screenshots: [String] = []) -> [CypressOutcome] {
         guard let cypress else { return [] }
-        let outcomes = CypressResults.outcomes(CypressJUnit.load(directory: state.reportDirectory), catalog: cypress,
+        let outcomes = CypressResults.outcomes(CypressReporter.load(directory: state.reportDirectory), catalog: cypress,
                                                screenshots: screenshots)
         for o in outcomes { cypressResults[o.id] = o }
         state.reported.formUnion(outcomes.map(\.id))
@@ -169,6 +209,7 @@ extension ProjectSession {
 
     private func finishCypress(_ state: CypressRunState, outcome: RunOutcome, duration: Duration) {
         state.duration = duration
+        state.flush()
         // Cypress keeps screenshots only until the next run: copy the failure ones.
         let shotsFolder = cypress?.config.screenshotsFolder ?? "cypress/screenshots"
         let all = CypressResults.screenshots(root: root, folder: shotsFolder)

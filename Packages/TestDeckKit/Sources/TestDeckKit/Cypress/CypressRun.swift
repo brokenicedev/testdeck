@@ -1,16 +1,15 @@
 import Foundation
 import GRDB
 
-/// `cypress run` as TestDeck launches it: headless, on this Mac, one JUnit file per spec.
+/// `cypress run` as TestDeck launches it: headless, on this Mac, with TestDeck's reporter
+/// (live events on stdout, one results file per spec in `reportDirectory`).
 public enum CypressCommand {
     public static let binary = "node_modules/.bin/cypress"
 
     /// `specs` nil = every spec of the config. Cypress cannot run a single test without a
     /// plugin (@cypress/grep), so the smallest unit is a spec file.
-    public static func arguments(specs: [String]?, reportDirectory: String) -> [String] {
-        var args = ["run",
-                    "--reporter", "junit",
-                    "--reporter-options", "mochaFile=\(reportDirectory)/junit-[hash].xml,includePending=true"]
+    public static func arguments(specs: [String]?, reporter: String, reportDirectory: String) -> [String] {
+        var args = ["run", "--reporter", reporter, "--reporter-options", "output=\(reportDirectory)"]
         if let specs, !specs.isEmpty { args += ["--spec", specs.joined(separator: ",")] }
         return args
     }
@@ -62,8 +61,8 @@ public struct CypressOutcome: Sendable, Equatable, Codable, Identifiable {
     }
 }
 
-/// Reads the JUnit files written by Cypress's built-in mocha-junit-reporter: one file per
-/// spec, the spec path on the "Root Suite", test names as full titles.
+/// Results of one spec. Also reads the JUnit files of Cypress's built-in mocha-junit-reporter
+/// (one file per spec, the spec path on the "Root Suite", test names as full titles).
 public enum CypressJUnit {
     public struct SpecResult: Sendable, Equatable {
         /// Path as Cypress reports it (relative to the project root).
