@@ -60,8 +60,8 @@ public struct ResultMatcher: Sendable {
                 pest["\(Self.classKey(file: t.file))|\(Self.evaluable(Self.pestDescription(t)))"] = t.id
                 let description = (t.describePath + [t.name]).joined(separator: " → ")
                 pestDescriptions["\((t.file as NSString).lastPathComponent)|\(description)"] = t.id
-            case .cypress:
-                break   // Cypress results come from its own JUnit files, not PHP's.
+            case .cypress, .jsUnit:
+                break   // Cypress / Vitest / Jest results come from its own JUnit files, not PHP's.
             }
         }
         phpunitByName = byName

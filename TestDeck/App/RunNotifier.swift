@@ -48,6 +48,26 @@ enum RunNotifier {
         }
     }
 
+    static func jsUnitEnded(_ run: JSUnitRunState, status: E2ERun.Status, project: String) {
+        guard isEnabled, !NSApp.isActive, status != .cancelled else { return }
+        let passed = run.outcomes.filter { $0.status == .passed }.count
+        let failed = run.outcomes.filter { $0.status == .failed }.count
+        let body: String = switch status {
+        case .passed: "✓ \(passed) tests passed"
+        case .failed: failed == 0 ? "✗ \(run.detail ?? "The run failed")" : "✗ \(failed) failed, \(passed) passed"
+        default: "\(run.framework.displayName) could not run: \(run.detail ?? "see the output")"
+        }
+        let id = run.id.uuidString, subtitle = run.framework.displayName + " · " + run.title, sound = status != .passed
+        requestAuthorization {
+            let content = UNMutableNotificationContent()
+            content.title = project
+            content.subtitle = subtitle
+            content.body = body
+            if sound { content.sound = .default }
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+        }
+    }
+
     /// Text of the notification, nil when there is nothing to say (cancelled by the user).
     static func message(for run: TestRunState) -> String? {
         let passed = run.results.count(.passed)

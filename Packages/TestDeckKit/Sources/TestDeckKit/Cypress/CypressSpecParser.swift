@@ -12,6 +12,10 @@ public struct CypressTest: Sendable, Hashable, Identifiable, Codable {
     public var isSkipped: Bool
     /// `it.only` / `describe.only`.
     public var isOnly: Bool
+    /// `it.each(table)('title %s')`: one result per row, titles built from the template.
+    public var isEach: Bool = false
+    /// `it.todo('…')` (Jest / Vitest).
+    public var isTodo: Bool = false
 
     public init(title: String, describePath: [String], file: String, line: Int, isSkipped: Bool = false, isOnly: Bool = false) {
         self.title = title
@@ -24,9 +28,11 @@ public struct CypressTest: Sendable, Hashable, Identifiable, Codable {
     }
 
     /// The test as the Test Explorer tree shows it.
-    public var discovered: DiscoveredTest {
-        DiscoveredTest(name: title, style: .cypress, file: file, line: line, describePath: describePath,
-                       isSkippedInSource: isSkipped)
+    public var discovered: DiscoveredTest { discovered(style: .cypress) }
+
+    public func discovered(style: DiscoveredTest.Style) -> DiscoveredTest {
+        DiscoveredTest(name: title, style: style, file: file, line: line, describePath: describePath,
+                       hasDataset: isEach, isSkippedInSource: isSkipped, isTodo: isTodo)
     }
 
     /// Title as Mocha's reporters print it: describes and title joined by spaces.
@@ -34,12 +40,25 @@ public struct CypressTest: Sendable, Hashable, Identifiable, Codable {
 }
 
 /// Static parser for `describe` / `context` / `it` / `specify` (with `.only` / `.skip`,
-/// `xit`, `xdescribe`) whose title is a string literal. Never runs the spec.
+/// `xit`, `xdescribe`) whose title is a string literal. Never runs the spec. The Jest dialect
+/// (Jest, Vitest) adds `test`, `fit` / `fdescribe`, `xtest`, `suite`, chained modifiers
+/// (`.concurrent.skip`), `.todo`, `.each(table)('title %s')`, `.skipIf(cond)` / `.runIf(cond)`.
 public enum CypressSpecParser {
-    private static let suites: Set<String> = ["describe", "context", "xdescribe", "xcontext"]
-    private static let tests: Set<String> = ["it", "specify", "xit", "xspecify"]
+    public enum Dialect: Sendable { case mocha, jest }
 
-    public static func parse(_ source: String, file: String) -> [CypressTest] {
+    private static func suites(_ d: Dialect) -> Set<String> {
+        d == .mocha ? ["describe", "context", "xdescribe", "xcontext"] : ["describe", "xdescribe", "fdescribe", "suite"]
+    }
+
+    private static func tests(_ d: Dialect) -> Set<String> {
+        d == .mocha ? ["it", "specify", "xit", "xspecify"] : ["it", "test", "xit", "xtest", "fit", "bench"]
+    }
+
+    /// Modifiers followed by their own arguments before the title: `.each([...])('t')`.
+    private static let calledModifiers: Set<String> = ["each", "skipIf", "runIf", "for"]
+
+    public static func parse(_ source: String, file: String, dialect: Dialect = .mocha) -> [CypressTest] {
+        let suites = suites(dialect), tests = tests(dialect)
         let chars = Array(source)
         var result: [CypressTest] = []
         struct Frame { var title: String; var depth: Int; var skipped: Bool; var only: Bool }
@@ -96,25 +115,37 @@ public enum CypressSpecParser {
                 while j < chars.count, isIdent(chars[j]) { j += 1 }
                 let word = String(chars[i..<j])
                 guard suites.contains(word) || tests.contains(word) else { i = j; continue }
-                var modifier = ""
-                if j < chars.count, chars[j] == "." {
+                // Modifiers, possibly chained (`.concurrent.skip`) and called (`.each(table)`).
+                var modifiers: [String] = []
+                var malformed = false
+                while j < chars.count, chars[j] == "." {
                     var k = j + 1
                     while k < chars.count, isIdent(chars[k]) { k += 1 }
-                    modifier = String(chars[(j + 1)..<k])
+                    let modifier = String(chars[(j + 1)..<k])
+                    modifiers.append(modifier)
                     j = k
+                    if calledModifiers.contains(modifier) {
+                        guard j < chars.count, chars[j] == "(", let close = closingParen(chars, from: j, line: &line) else { malformed = true; break }
+                        j = close + 1
+                    }
                 }
+                if malformed { i = j; continue }
                 while j < chars.count, chars[j] == " " { j += 1 }
                 guard j < chars.count, chars[j] == "(" else { i = j; continue }
                 j += 1
                 while j < chars.count, chars[j] == " " || chars[j] == "\n" { if chars[j] == "\n" { line += 1 }; j += 1 }
                 guard let (title, end) = JSSource.stringLiteral(chars, at: j) else { i = j; continue }
-                let skipped = word.hasPrefix("x") || modifier == "skip" || frames.contains { $0.skipped }
-                let only = modifier == "only"
+                let todo = modifiers.contains("todo")
+                let skipped = word.hasPrefix("x") || modifiers.contains("skip") || todo || frames.contains { $0.skipped }
+                let only = modifiers.contains("only") || word.hasPrefix("f")
                 if suites.contains(word) {
                     pending = Frame(title: title, depth: 0, skipped: skipped, only: only || frames.contains { $0.only })
                 } else {
-                    result.append(CypressTest(title: title, describePath: frames.map(\.title), file: file, line: line,
-                                              isSkipped: skipped, isOnly: only || frames.contains { $0.only }))
+                    var test = CypressTest(title: title, describePath: frames.map(\.title), file: file, line: line,
+                                           isSkipped: skipped, isOnly: only || frames.contains { $0.only })
+                    test.isEach = modifiers.contains("each") || modifiers.contains("for")
+                    test.isTodo = todo
+                    result.append(test)
                 }
                 i = end
                 continue
@@ -122,6 +153,34 @@ public enum CypressSpecParser {
             i += 1
         }
         return result
+    }
+}
+
+extension CypressSpecParser {
+    /// Index of the `)` closing the `(` at `open`, skipping strings and comments.
+    static func closingParen(_ chars: [Character], from open: Int, line: inout Int) -> Int? {
+        var depth = 0, i = open
+        while i < chars.count {
+            let c = chars[i]
+            if c == "\n" { line += 1 }
+            if c == "\"" || c == "'" || c == "`" {
+                var j = i + 1
+                while j < chars.count, chars[j] != c {
+                    if chars[j] == "\\" { j += 1 }
+                    if j < chars.count, chars[j] == "\n" { line += 1 }
+                    j += 1
+                }
+                i = j + 1
+                continue
+            }
+            if c == "(" || c == "[" || c == "{" { depth += 1 }
+            if c == ")" || c == "]" || c == "}" {
+                depth -= 1
+                if depth == 0 { return c == ")" ? i : nil }
+            }
+            i += 1
+        }
+        return nil
     }
 }
 

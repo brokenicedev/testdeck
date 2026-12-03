@@ -108,6 +108,7 @@ extension ProjectSession {
             case .pint: (status, detail) = await runPintStep(state)
             case .phpstan: (status, detail) = await runPHPStanStep(state)
             case .command: (status, detail) = await runCommand(segment[0].command ?? "", state: state)
+            case .jsTests: (status, detail) = await runJSTestsStep(state, coverage: configuration.collectCoverage)
             }
             state.steps[index].status = state.stopRequested && status != .passed ? .skipped : status
             state.steps[index].detail = state.stopRequested && status != .passed ? "Stopped" : detail
@@ -201,6 +202,24 @@ extension ProjectSession {
         return (.failed, text)
     }
 
+    private func runJSTestsStep(_ state: PipelineRunState, coverage: Bool) async -> (PipelineRunState.StepStatus, String?) {
+        guard let jsUnit else { return (.skipped, "No Vitest or Jest in this project") }
+        let name = jsUnit.framework.displayName
+        do { try await runJSUnit(files: nil, title: "All \(name) tests", coverage: coverage) } catch { return (.failed, error.localizedDescription) }
+        guard let run = jsUnitRun else { return (.failed, "\(name) did not start") }
+        state.current = { [weak self] in await self?.stopJSUnit() }
+        while run.isActive { try? await Task.sleep(for: .milliseconds(200)) }
+        let passed = run.outcomes.filter { $0.status == .passed }.count
+        let failed = run.outcomes.filter { $0.status == .failed }.count
+        guard case .finished(let status) = run.phase else { return (.failed, nil) }
+        switch status {
+        case .passed: return (.passed, "\(passed) passed")
+        case .failed: return (.failed, failed > 0 ? "\(failed) of \(run.outcomes.count) failed" : run.detail ?? "\(name) failed")
+        case .cancelled: return (.failed, "Stopped")
+        case .couldNotRun: return (.failed, run.detail ?? "\(name) could not run")
+        }
+    }
+
     /// A shell command in the project root, on this Mac, with the login shell's environment
     /// (npm, pnpm, node from nvm…), in the project's queue.
     private func runCommand(_ command: String, state: PipelineRunState) async -> (PipelineRunState.StepStatus, String?) {
@@ -240,7 +259,7 @@ extension ProjectSession {
 
 extension ProjectSession {
     func newPreCommitCheck() -> RunConfiguration {
-        RunConfiguration.preCommitCheck(projectId: projectID, hasPint: hasPint, hasPHPStan: hasPHPStan)
+        RunConfiguration.preCommitCheck(projectId: projectID, hasPint: hasPint, hasPHPStan: hasPHPStan, hasJSTests: jsUnit != nil)
     }
 
     /// The saved "Pre-commit check", created the first time; then runs it.

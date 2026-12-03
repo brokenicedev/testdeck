@@ -81,10 +81,12 @@ public struct ProjectDashboard: Sendable, Equatable {
     /// history, durations and slowest tests stay PHP-only (E2E runs have their own history).
     public static func build(catalog: TestCatalog?, board: TestStatusBoard, runs: [RunRecord], mostFailing: [FailingTest],
                              coverage: Double?, coverageThreshold: Double?, regressions: Int?,
-                             e2eTests: [DiscoveredTest] = [], e2eStatus: (DiscoveredTest) -> TestStatus = { _ in .notRun }) -> ProjectDashboard {
+                             e2eTests: [DiscoveredTest] = [], e2eStatus: (DiscoveredTest) -> TestStatus = { _ in .notRun },
+                             jsTests: [DiscoveredTest] = [], jsRunner: String = "Vitest",
+                             jsStatus: (DiscoveredTest) -> TestStatus = { _ in .notRun }) -> ProjectDashboard {
         let phpTests = catalog?.suites.flatMap(\.tests) ?? []
-        let tests = phpTests + e2eTests
-        let statuses = phpTests.map { board[$0.id] } + e2eTests.map(e2eStatus)
+        let tests = phpTests + jsTests + e2eTests
+        let statuses = phpTests.map { board[$0.id] } + jsTests.map(jsStatus) + e2eTests.map(e2eStatus)
         let passed = statuses.filter { $0 == .passed }.count
         let failed = statuses.filter { $0.isFailure || $0 == .risky }.count
         let skipped = statuses.filter { $0 == .skipped || $0 == .incomplete }.count
@@ -95,6 +97,7 @@ public struct ProjectDashboard: Sendable, Equatable {
         let frameworks: [(String, Int)] = [
             ("PHPUnit", phpTests.filter { $0.style == .phpunitMethod }.count),
             ("Pest", phpTests.filter { $0.style == .pestFunction }.count),
+            (jsRunner, jsTests.count),
             ("Cypress", e2eTests.count),
         ].filter { $0.1 > 0 }
         var dashboard = ProjectDashboard(

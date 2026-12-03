@@ -109,4 +109,26 @@ private func fixtureXML(_ name: String) throws -> String {
         try HistoryStore(database: db).delete(runIds: ["R1"])   // cascade
         #expect(try store.summaries(projectId: projectId).isEmpty)
     }
+
+    @Test func javaScriptCoverageIsSeparateAndFollowsItsRun() throws {
+        let db = try AppDatabase.inMemory()
+        let dir = try TempDir()
+        let project = try ProjectStore(database: db).addProject(at: dir.folder("app"))
+        let projectId = try #require(project.id)
+        let e2e = E2EStore(database: db)
+        try e2e.save(E2ERun(id: "J1", projectId: projectId, framework: "vitest", scopeTitle: "All", specs: nil, startedAt: Date(),
+                            durationMs: 10, status: .passed, command: "vitest run", outcomes: []))
+        let store = CoverageStore(database: db)
+        let report = try CoverageParser.parse(try fixtureXML("clover.xml"), processRoot: "/project")
+        try store.save(report, runId: "J1", projectId: projectId, driver: "vitest", language: "js")
+        #expect(try store.summaries(projectId: projectId).isEmpty)
+        #expect(try store.summaries(projectId: projectId, language: "js").map(\.runId) == ["J1"])
+
+        // Pruning the run removes its coverage (trigger instead of a foreign key).
+        var keepNone = e2e
+        keepNone.keep = 0
+        try keepNone.save(E2ERun(id: "J2", projectId: projectId, framework: "vitest", scopeTitle: "All", specs: nil, startedAt: Date(),
+                                 durationMs: 10, status: .passed, command: "vitest run", outcomes: []))
+        #expect(try store.summaries(projectId: projectId, language: "js").isEmpty)
+    }
 }

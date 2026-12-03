@@ -29,6 +29,9 @@ import Testing
         #expect(full.steps.map(\.kind) == [.pint, .phpstan, .tests])
         #expect(full.applyGate && !full.stopOnFailure && full.name == "Pre-commit check")
         #expect(RunConfiguration.preCommitCheck(projectId: 1, hasPint: false, hasPHPStan: false).steps.map(\.kind) == [.tests])
+        let js = RunConfiguration.preCommitCheck(projectId: 1, hasPint: true, hasPHPStan: false, hasJSTests: true)
+        #expect(js.steps.map(\.kind) == [.pint, .tests, .jsTests])
+        #expect(js.segments.count == 3 && js.isPipeline)
     }
 
     @Test func storedExportedAndImported() throws {

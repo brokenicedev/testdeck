@@ -116,6 +116,14 @@ run_configuration + collectCoverage
 - **Regressioni**: file la cui coverage delle righe scende rispetto al report precedente dello stesso progetto.
 - **Più passi con coverage**: i report vengono uniti; una riga è coperta se la copre almeno un passo.
 
+#### JavaScript (step 22, migrazione `v11_js_unit`)
+```
+coverage_report  + language ("php" | "js"); runId senza FK: punta a test_run (PHP) o a e2e_run (Vitest / Jest)
+trigger          coverage_report_test_run_delete, coverage_report_e2e_run_delete (mantengono la cascata)
+e2e_run          framework = "cypress" | "vitest" | "jest" (stesso schema, outcomes = [CypressOutcome])
+```
+La tabella è stata ricreata (procedura SQLite: nuova tabella, copia, drop, rename) perché SQLite non permette di togliere una foreign key.
+
 #### Progetto iniziale (sostituito)
 ```
 coverage_report  id, runId, format ("clover"|"cobertura"|"lcov"), generatedAt,

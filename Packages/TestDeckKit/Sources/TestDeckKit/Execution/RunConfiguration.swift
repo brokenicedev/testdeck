@@ -14,6 +14,8 @@ public struct RunConfiguration: Codable, Sendable, Identifiable, Hashable, Fetch
             case phpstan
             /// A shell command in the project root on this Mac (e.g. `npm run build`).
             case command
+            /// Every Vitest / Jest test of the project, on this Mac.
+            case jsTests
         }
 
         public var id = UUID()
@@ -60,6 +62,7 @@ public struct RunConfiguration: Codable, Sendable, Identifiable, Hashable, Fetch
             case .pint: return "Code style (Pint)"
             case .phpstan: return "Static analysis (PHPStan)"
             case .command: return command.flatMap { $0.isEmpty ? nil : $0 } ?? "Command"
+            case .jsTests: return "JavaScript tests"
             }
         }
     }
@@ -115,11 +118,12 @@ public struct RunConfiguration: Codable, Sendable, Identifiable, Hashable, Fetch
 
     /// "Pre-commit check": style, static analysis, every test, then the gate. Tools the
     /// project does not have are left out.
-    public static func preCommitCheck(projectId: Int64, hasPint: Bool, hasPHPStan: Bool) -> RunConfiguration {
+    public static func preCommitCheck(projectId: Int64, hasPint: Bool, hasPHPStan: Bool, hasJSTests: Bool = false) -> RunConfiguration {
         var steps: [Step] = []
         if hasPint { steps.append(Step(kind: .pint)) }
         if hasPHPStan { steps.append(Step(kind: .phpstan)) }
         steps.append(Step(scope: .all))
+        if hasJSTests { steps.append(Step(kind: .jsTests)) }
         var c = RunConfiguration(projectId: projectId, name: preCommitName, stopOnFailure: false, steps: steps)
         c.applyGate = true
         return c

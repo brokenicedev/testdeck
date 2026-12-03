@@ -42,6 +42,12 @@ public struct TestTreeNode: Identifiable, Sendable, Hashable {
     /// A Cypress node (runs with Cypress, not PHP).
     public var isE2E: Bool { id.hasPrefix(TestTreeBuilder.cypressSuiteID) }
 
+    /// A Vitest / Jest node (runs with Node, not PHP).
+    public var isJSUnit: Bool { id.hasPrefix(TestTreeBuilder.jsUnitSuiteID) }
+
+    /// Runs with PHPUnit / Pest.
+    public var isPHP: Bool { !isE2E && !isJSUnit }
+
     /// Every test below this node (itself for a test).
     public var tests: [DiscoveredTest] {
         if let test { return [test] }
@@ -89,7 +95,23 @@ public enum TestTreeBuilder {
     /// of the specs, then spec → describe → test.
     public static func buildCypress(_ catalog: CypressCatalog, sort: TestTreeSort = .source,
                                     include: (DiscoveredTest) -> Bool = { _ in true }) -> TestTreeNode? {
-        let tests = catalog.specs.flatMap { $0.tests.map(\.discovered) }.filter(include)
+        buildJavaScript(catalog.specs, style: .cypress, suiteID: cypressSuiteID, name: "E2E · Cypress", sort: sort, include: include)
+    }
+
+    /// ID of the Vitest / Jest suite node.
+    public static let jsUnitSuiteID = "suite:js:unit"
+
+    /// The Vitest / Jest test files as one more suite ("JS · Vitest").
+    public static func buildJSUnit(_ catalog: JSUnitCatalog, sort: TestTreeSort = .source,
+                                   include: (DiscoveredTest) -> Bool = { _ in true }) -> TestTreeNode? {
+        buildJavaScript(catalog.specs, style: .jsUnit, suiteID: jsUnitSuiteID, name: "JS · \(catalog.framework.displayName)",
+                        sort: sort, include: include)
+    }
+
+    private static func buildJavaScript(_ specs: [CypressCatalog.Spec], style: DiscoveredTest.Style, suiteID cypressSuiteID: String,
+                                        name: String, sort: TestTreeSort,
+                                        include: (DiscoveredTest) -> Bool) -> TestTreeNode? {
+        let tests = specs.flatMap { $0.tests.map { $0.discovered(style: style) } }.filter(include)
         guard !tests.isEmpty else { return nil }
         let files = Set(tests.map(\.file))
         let common = commonFolder(Array(files))
@@ -102,7 +124,7 @@ public enum TestTreeBuilder {
             root.insert(path: parts, file: FileEntry(path: file, name: name, tests: fileTests))
         }
         let children = root.nodes(prefix: cypressSuiteID, sort: sort, folder: common.isEmpty ? nil : common)
-        return TestTreeNode(id: cypressSuiteID, name: "E2E · Cypress", kind: .suite, children: children,
+        return TestTreeNode(id: cypressSuiteID, name: name, kind: .suite, children: children,
                             file: nil, testCount: tests.count, folderPath: common.isEmpty ? nil : common)
     }
 

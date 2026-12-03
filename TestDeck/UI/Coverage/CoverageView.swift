@@ -19,13 +19,43 @@ struct CoverageView: View {
     @State private var sort: Sort = .lowest
     @State private var onlyUncovered = false
     @State private var editingThreshold = false
+    /// "php" or "js": the two coverages are measured by different tools on different files.
+    @AppStorage("coverage.language") private var language = "php"
 
     enum Sort: String, CaseIterable { case lowest = "Lowest coverage", path = "Path" }
 
-    private var summaries: [CoverageSummary] { session.coverageSummaries }
+    private var hasJS: Bool { session.jsUnit != nil || !session.jsCoverageSummaries.isEmpty }
+    private var hasPHP: Bool { session.catalog?.runner != nil || !session.coverageSummaries.isEmpty }
+    private var isJS: Bool { hasJS && (language == "js" || !hasPHP) }
+    private var summaries: [CoverageSummary] { isJS ? session.jsCoverageSummaries : session.coverageSummaries }
     private var current: CoverageSummary? { summaries.first { $0.id == selectedReportID } ?? summaries.first }
 
     var body: some View {
+        VStack(spacing: DeckMetrics.spacingM) {
+            if hasJS && hasPHP {
+                Picker("Language", selection: $language) {
+                    Text("PHP").tag("php")
+                    Text("JavaScript · \(session.jsUnit?.framework.displayName ?? "JS")").tag("js")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            pageContent
+        }
+        .onChange(of: language) { selectedReportID = nil; selectedFile = nil }
+        .padding(.horizontal, DeckMetrics.pagePadding)
+        .padding(.bottom, DeckMetrics.spacingL)
+        // Reload when the vendor/ links are known too: they map packages' real paths.
+        .task(id: "\(isJS)-\(current?.id ?? 0)-\(session.vendorLinks.count)") { load() }
+        .sheet(isPresented: $editingThreshold) {
+            ThresholdSheet(value: project.coverageThreshold) { appState.setCoverageThreshold(project, $0) }
+        }
+    }
+
+    @ViewBuilder
+    private var pageContent: some View {
         Group {
             if summaries.isEmpty {
                 emptyState
@@ -43,13 +73,6 @@ struct CoverageView: View {
                 }
             }
         }
-        .padding(.horizontal, DeckMetrics.pagePadding)
-        .padding(.bottom, DeckMetrics.spacingL)
-        // Reload when the vendor/ links are known too: they map packages' real paths.
-        .task(id: "\(current?.id ?? 0)-\(session.vendorLinks.count)") { load() }
-        .sheet(isPresented: $editingThreshold) {
-            ThresholdSheet(value: project.coverageThreshold) { appState.setCoverageThreshold(project, $0) }
-        }
     }
 
     // MARK: Empty
@@ -61,17 +84,31 @@ struct CoverageView: View {
             } description: {
                 Text(requirementsText)
             } actions: {
-                Button {
-                    Task {
-                        do { try await session.run(.all, coverage: true) }
-                        catch { appState.show(.error, error.localizedDescription) }
+                if isJS, let js = session.jsUnit {
+                    Button {
+                        Task {
+                            do { try await session.runJSUnit(files: nil, title: "All \(js.framework.displayName) tests", coverage: true) }
+                            catch { appState.show(.error, error.localizedDescription) }
+                        }
+                    } label: {
+                        Label("Run All \(js.framework.displayName) Tests with Coverage", systemImage: "play.fill")
                     }
-                } label: {
-                    Label("Run All with Coverage", systemImage: "play.fill")
+                    .buttonStyle(.borderedProminent)
+                    .tint(.green)
+                    .disabled(session.jsUnitRun?.isActive == true || !session.hasJSUnitBinary)
+                } else {
+                    Button {
+                        Task {
+                            do { try await session.run(.all, coverage: true) }
+                            catch { appState.show(.error, error.localizedDescription) }
+                        }
+                    } label: {
+                        Label("Run All with Coverage", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.green)
+                    .disabled(session.isRunning || session.defaultProfile == nil || session.catalog?.runner == nil)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.green)
-                .disabled(session.isRunning || session.defaultProfile == nil || session.catalog?.runner == nil)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -79,6 +116,11 @@ struct CoverageView: View {
     }
 
     private var requirementsText: String {
+        if isJS {
+            return session.jsUnit?.framework == .jest
+                ? "Jest measures coverage with its built-in Istanbul: run the tests with Coverage on."
+                : "Vitest needs a coverage provider: npm install -D @vitest/coverage-v8 (or @vitest/coverage-istanbul), then run the tests with Coverage on."
+        }
         var parts = ["Coverage needs PCOV or Xdebug in the PHP that runs the tests"]
         if let id = session.defaultProfile?.id, let v = session.validations[id] {
             parts[0] += v.coverageDrivers.isEmpty ? " (none found in “\(session.defaultProfile!.name)”)"
@@ -101,7 +143,7 @@ struct CoverageView: View {
             StatTile(systemImage: "text.line.first.and.arrowtriangle.forward", tint: tint(s.lineRate, threshold),
                      value: percent(s.lineRate), label: "Lines",
                      caption: "\(s.linesCovered) of \(s.linesTotal)\(delta.map { " · " + signed($0) } ?? "")")
-            StatTile(systemImage: "function", tint: .blue, value: percent(s.methodRate), label: "Methods",
+            StatTile(systemImage: "function", tint: .blue, value: percent(s.methodRate), label: isJS ? "Functions" : "Methods",
                      caption: s.methodsTotal.map { "\(s.methodsCovered ?? 0) of \($0)" } ?? "Not in this report")
             StatTile(systemImage: "arrow.triangle.branch", tint: .purple, value: percent(s.branchRate), label: "Branches",
                      caption: s.branchesTotal == nil ? "Not available (needs path coverage)" : "\(s.branchesCovered ?? 0) of \(s.branchesTotal!)")
@@ -124,10 +166,19 @@ struct CoverageView: View {
                     Label(s.createdAt.formatted(date: .abbreviated, time: .shortened), systemImage: "clock")
                 }
                 .fixedSize()
-                Text("\(s.driver.map { $0 == "pcov" ? "PCOV" : "Xdebug" } ?? "Driver unknown") · \(s.format.capitalized)")
+                Text("\(driverName(s.driver)) · \(s.format.capitalized)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    private func driverName(_ driver: String?) -> String {
+        switch driver {
+        case "pcov": "PCOV"
+        case "xdebug": "Xdebug"
+        case let d?: JSUnitFramework(rawValue: d)?.displayName ?? d
+        case nil: "Driver unknown"
         }
     }
 
@@ -216,7 +267,7 @@ struct CoverageView: View {
     @ViewBuilder
     private var sourcePanel: some View {
         if let path = selectedFile, let file = report?.files.first(where: { $0.path == path }) {
-            SourceCoverageView(project: project, file: file)
+            SourceCoverageView(project: project, file: file, isJS: isJS)
                 .id(path)
         } else {
             ContentUnavailableView("Select a file", systemImage: "doc.text.magnifyingglass",
@@ -312,6 +363,7 @@ private struct CoverageBar: View {
 private struct SourceCoverageView: View {
     let project: Project
     let file: CoverageFile
+    var isJS = false
     @State private var lines: [String]?
 
     var body: some View {
@@ -319,7 +371,7 @@ private struct SourceCoverageView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(file.path).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
-                    Text("\(file.linesCovered) of \(file.linesTotal) lines · \(percent(file.lineRate))\(file.methodsTotal.map { " · methods \(file.methodsCovered ?? 0)/\($0)" } ?? "")")
+                    Text("\(file.linesCovered) of \(file.linesTotal) lines · \(percent(file.lineRate))\(file.methodsTotal.map { " · \(isJS ? "functions" : "methods") \(file.methodsCovered ?? 0)/\($0)" } ?? "")")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

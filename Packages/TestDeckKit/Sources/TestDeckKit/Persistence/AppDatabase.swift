@@ -233,6 +233,41 @@ public final class AppDatabase: Sendable {
             }
         }
 
+        migrator.registerMigration("v11_js_unit") { db in
+            // A report now belongs to a PHP run (test_run) or a Vitest / Jest run (e2e_run):
+            // the foreign key on test_run becomes two triggers that keep the cascade.
+            try db.create(table: "coverage_report_new") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("runId", .text).notNull().unique()
+                t.column("projectId", .integer).notNull().references("project", onDelete: .cascade)
+                t.column("format", .text).notNull()
+                t.column("driver", .text)
+                t.column("createdAt", .datetime).notNull()
+                t.column("linesTotal", .integer).notNull()
+                t.column("linesCovered", .integer).notNull()
+                t.column("methodsTotal", .integer)
+                t.column("methodsCovered", .integer)
+                t.column("branchesTotal", .integer)
+                t.column("branchesCovered", .integer)
+                t.column("language", .text).notNull().defaults(to: "php")   // php / js
+            }
+            try db.execute(sql: """
+                INSERT INTO coverage_report_new (id, runId, projectId, format, driver, createdAt, linesTotal, linesCovered,
+                                                 methodsTotal, methodsCovered, branchesTotal, branchesCovered)
+                SELECT id, runId, projectId, format, driver, createdAt, linesTotal, linesCovered,
+                       methodsTotal, methodsCovered, branchesTotal, branchesCovered FROM coverage_report
+                """)
+            try db.drop(table: "coverage_report")
+            try db.rename(table: "coverage_report_new", to: "coverage_report")
+            try db.create(index: "coverage_report_project", on: "coverage_report", columns: ["projectId", "language", "createdAt"])
+            try db.execute(sql: """
+                CREATE TRIGGER coverage_report_test_run_delete AFTER DELETE ON test_run
+                BEGIN DELETE FROM coverage_report WHERE runId = OLD.id; END;
+                CREATE TRIGGER coverage_report_e2e_run_delete AFTER DELETE ON e2e_run
+                BEGIN DELETE FROM coverage_report WHERE runId = OLD.id; END;
+                """)
+        }
+
         return migrator
     }
 }

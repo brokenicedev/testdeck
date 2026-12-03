@@ -37,7 +37,20 @@ struct ConsolePanel: View {
                 }
             }
         } content: {
-            if session.cypressRunIsLatest, let cypress = session.cypressRun {
+            if session.jsUnitRunIsLatest, let js = session.jsUnitRun {
+                VStack(spacing: 0) {
+                    CommandStrip(command: js.commandLine)
+                    ScrollView {
+                        Text(js.output.isEmpty ? "Starting \(js.framework.displayName)…" : ANSI.strip(js.output))
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(LogPanelStyle.foreground)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(DeckMetrics.rowPaddingH)
+                    }
+                    .defaultScrollAnchor(.bottom)
+                }
+            } else if session.cypressRunIsLatest, let cypress = session.cypressRun {
                 VStack(spacing: 0) {
                     CommandStrip(command: cypress.commandLine)
                     ScrollView {

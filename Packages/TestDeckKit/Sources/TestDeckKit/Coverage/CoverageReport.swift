@@ -132,13 +132,15 @@ public enum CoverageParser {
         paths.relative(path) ?? path
     }
 
-    // MARK: Clover (PHPUnit --coverage-clover)
+    // MARK: Clover (PHPUnit --coverage-clover, Istanbul's clover reporter)
 
     static func clover(_ root: XMLElement, paths: PathMapper) -> CoverageReport {
         let generated = root.attribute(forName: "generated")?.stringValue.flatMap(Double.init).map(Date.init(timeIntervalSince1970:))
         let fileNodes = (try? root.nodes(forXPath: "//file")) ?? []
         let files: [CoverageFile] = fileNodes.compactMap { node in
-            guard let e = node as? XMLElement, let name = e.attribute(forName: "name")?.stringValue else { return nil }
+            // PHPUnit puts the absolute path in `name`; Istanbul (Jest, Vitest) in `path`.
+            guard let e = node as? XMLElement,
+                  let name = e.attribute(forName: "path")?.stringValue ?? e.attribute(forName: "name")?.stringValue else { return nil }
             // File-level metrics are the last <metrics> child of <file> (classes have their own).
             let metrics = (e.children ?? []).compactMap { $0 as? XMLElement }.last { $0.name == "metrics" }
             func metric(_ key: String) -> Int? { metrics?.attribute(forName: key)?.stringValue.flatMap(Int.init) }

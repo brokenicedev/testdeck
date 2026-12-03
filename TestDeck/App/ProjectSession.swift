@@ -21,6 +21,8 @@ final class ProjectSession {
     private(set) var vendorLinks: [PathMapper.Link] = []
     /// Cypress specs, nil when the project has no Cypress config.
     private(set) var cypress: CypressCatalog?
+    /// Vitest / Jest test files, nil when the project uses neither.
+    private(set) var jsUnit: JSUnitCatalog?
     /// Whether the app under test answers at the Cypress baseUrl.
     var baseURLState: BaseURLState = .unknown
     private(set) var isScanning = false
@@ -97,6 +99,12 @@ final class ProjectSession {
     @ObservationIgnored let e2eStore: E2EStore?
     /// The Cypress run in progress or the last one of this session.
     var cypressRun: CypressRunState?
+    /// The Vitest / Jest run in progress or the last one of this session.
+    var jsUnitRun: JSUnitRunState?
+    /// Latest result of every Vitest / Jest test (across runs, restored from the store).
+    var jsUnitResults: [String: CypressOutcome] = [:]
+    /// Coverage of the Vitest / Jest runs (newest first).
+    var jsCoverageSummaries: [CoverageSummary] = []
     /// `npm install` (or the project's manager) started from the Cypress strip.
     var nodeInstall: NodeInstallState = .idle
     /// Latest result of every Cypress test (across runs, restored from the store).
@@ -117,23 +125,32 @@ final class ProjectSession {
             if let test = node.test { return cypressStatus(test) }
             return TestStatusBoard.aggregate(node.tests.map(cypressStatus))
         }
+        if node.isJSUnit {
+            if let test = node.test { return jsUnitStatus(test) }
+            return TestStatusBoard.aggregate(node.tests.map(jsUnitStatus))
+        }
         if let test = node.test { return board[test.id] }
         return board.status(of: node.tests)
     }
 
     /// Status of a test of any framework (Cypress tests come from the Cypress results).
     func status(of test: DiscoveredTest) -> TestStatus {
-        test.style == .cypress ? cypressStatus(test) : board[test.id]
+        switch test.style {
+        case .cypress: cypressStatus(test)
+        case .jsUnit: jsUnitStatus(test)
+        default: board[test.id]
+        }
     }
 
     /// Latest results of a test, for the tree rows.
     func outcomes(of test: DiscoveredTest) -> [TestOutcome] {
         if test.style == .cypress { return cypressResults[test.id].map { [$0.testOutcome] } ?? [] }
+        if test.style == .jsUnit { return jsUnitResults[test.id].map { [$0.testOutcome] } ?? [] }
         return board.outcomes[test.id] ?? []
     }
 
     /// A PHP or a Cypress run is in progress.
-    var isAnyRunActive: Bool { isRunning || cypressRun?.isActive == true }
+    var isAnyRunActive: Bool { isRunning || cypressRun?.isActive == true || jsUnitRun?.isActive == true }
 
     /// Root as the last run's process saw it, to map stack frames back to local files.
     var processRoot: String { currentRun?.processRoot ?? root.path }
@@ -156,6 +173,7 @@ final class ProjectSession {
     @ObservationIgnored let configurationStore: RunConfigurationStore?
     @ObservationIgnored let coverageStore: CoverageStore?
     @ObservationIgnored private var coverageObservation: Task<Void, Never>?
+    @ObservationIgnored private var jsCoverageObservation: Task<Void, Never>?
     /// Stored coverage reports, newest first.
     private(set) var coverageSummaries: [CoverageSummary] = []
     @ObservationIgnored private var configurationObservation: Task<Void, Never>?
@@ -211,6 +229,11 @@ final class ProjectSession {
                     for try await list in coverageStore.observeSummaries(projectId: id) { self?.coverageSummaries = list }
                 } catch {}
             }
+            jsCoverageObservation = Task { [weak self] in
+                do {
+                    for try await list in coverageStore.observeSummaries(projectId: id, language: "js") { self?.jsCoverageSummaries = list }
+                } catch {}
+            }
         }
         if let configurationStore {
             let id = projectID
@@ -229,6 +252,7 @@ final class ProjectSession {
         observation?.cancel()
         configurationObservation?.cancel()
         coverageObservation?.cancel()
+        jsCoverageObservation?.cancel()
     }
 
     /// Last known result of every test, so statuses and "Run Failed" survive a restart.
@@ -247,14 +271,20 @@ final class ProjectSession {
         isScanning = true
         let root = root
         let cache = cache
-        let (report, catalog, usage, links, cypress) = await Task.detached(priority: .userInitiated) {
+        let (report, catalog, usage, links, cypress, jsUnit) = await Task.detached(priority: .userInitiated) {
             let report = ProjectScanner.scan(root)
             let catalog = TestDiscovery.discover(root: root, report: report, cache: cache)
             let cypress = report.framework(.cypress) == nil ? nil
                 : CypressConfig.load(root: root).map { CypressCatalog.discover(root: root, config: $0) }
-            return (report, catalog, DatabaseUsageScanner.scan(root: root, catalog: catalog), PathMapper.vendorLinks(in: root), cypress)
+            let jsUnit = JSUnitFramework.detect(report).map {
+                JSUnitCatalog.discover(root: root, config: JSUnitConfig.load(root: root, framework: $0))
+            }
+            return (report, catalog, DatabaseUsageScanner.scan(root: root, catalog: catalog), PathMapper.vendorLinks(in: root), cypress, jsUnit)
         }.value
+        let frameworkChanged = self.jsUnit?.framework != jsUnit?.framework
         self.cypress = cypress
+        self.jsUnit = jsUnit
+        if frameworkChanged { restoreJSUnit() }
         cypressEnvironment = cypress.map { CypressEnvironmentCheck.inspect(root: root, catalog: $0) }
         vendorLinks = links
         self.report = report

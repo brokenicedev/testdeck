@@ -162,7 +162,7 @@ struct E2EStrip: View {
     }
 }
 
-/// Inspector for a Cypress container node (spec, folder, describe).
+/// Inspector for a Cypress or Vitest / Jest container node (file, folder, describe).
 struct E2ENodeInspector: View {
     let node: TestTreeNode
     let session: ProjectSession
@@ -170,7 +170,9 @@ struct E2ENodeInspector: View {
 
     var body: some View {
         let tests = node.tests
-        let results = tests.compactMap { session.cypressResults[$0.id] }
+        let isJS = node.isJSUnit
+        let runner = isJS ? session.jsUnit?.framework.displayName ?? "Node" : "Cypress"
+        let results = tests.compactMap { (isJS ? session.jsUnitResults : session.cypressResults)[$0.id] }
         VStack(alignment: .leading, spacing: DeckMetrics.spacingM) {
             Text(node.name).font(.headline)
             if let file = node.file { Text(file).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
@@ -180,11 +182,11 @@ struct E2ENodeInspector: View {
                 CountPill(tests.count - results.count, "not run", systemImage: "circle", color: .gray)
             }
             Button(action: onRun) {
-                Label(node.kind == .suite ? "Run All E2E Specs" : "Run with Cypress", systemImage: "play.fill")
+                Label(node.kind == .suite ? (isJS ? "Run All JS Tests" : "Run All E2E Specs") : "Run with \(runner)", systemImage: "play.fill")
             }
             .buttonStyle(.deckOutline())
-            .disabled(session.isAnyRunActive || !session.hasCypressBinary)
-            Text("Cypress runs whole spec files: running a test or a describe runs every test of its spec.")
+            .disabled(session.isAnyRunActive || !(isJS ? session.hasJSUnitBinary : session.hasCypressBinary))
+            Text("\(runner) runs whole \(isJS ? "test" : "spec") files here: running a test or a describe runs every test of its file.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()

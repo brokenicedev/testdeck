@@ -14,10 +14,27 @@ public struct QualityGateRules: Codable, Sendable, Hashable {
     public var noNewPHPStanErrors = true
     public var pintClean = true
     public var noFailingE2E = true
+    /// No failing Vitest / Jest test in the latest results.
+    public var noFailingJSTests = true
     /// Last full run no longer than this; nil = no limit.
     public var maxDurationSeconds: Double?
 
     public init() {}
+
+    /// Missing keys take the default: rules saved by an older version gain the new rules on.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = QualityGateRules()
+        noFailingTests = try c.decodeIfPresent(Bool.self, forKey: .noFailingTests) ?? d.noFailingTests
+        minimumCoverage = try c.decodeIfPresent(Bool.self, forKey: .minimumCoverage) ?? d.minimumCoverage
+        coverageNotDropping = try c.decodeIfPresent(Bool.self, forKey: .coverageNotDropping) ?? d.coverageNotDropping
+        coverageTolerance = try c.decodeIfPresent(Double.self, forKey: .coverageTolerance) ?? d.coverageTolerance
+        noNewPHPStanErrors = try c.decodeIfPresent(Bool.self, forKey: .noNewPHPStanErrors) ?? d.noNewPHPStanErrors
+        pintClean = try c.decodeIfPresent(Bool.self, forKey: .pintClean) ?? d.pintClean
+        noFailingE2E = try c.decodeIfPresent(Bool.self, forKey: .noFailingE2E) ?? d.noFailingE2E
+        noFailingJSTests = try c.decodeIfPresent(Bool.self, forKey: .noFailingJSTests) ?? d.noFailingJSTests
+        maxDurationSeconds = try c.decodeIfPresent(Double.self, forKey: .maxDurationSeconds)
+    }
 
     public static let defaults = QualityGateRules()
 }
@@ -50,6 +67,9 @@ public struct QualityGateInputs: Sendable {
         case run(QualityRun)
     }
 
+    /// The project has PHP tests: without them (a JavaScript-only project) the rules on the
+    /// last full run and its coverage do not apply.
+    public var hasPHPTests = true
     /// Last full run.
     public var tests: Tests?
     /// Line coverage of the last full run with coverage, and of the one before it.
@@ -61,6 +81,11 @@ public struct QualityGateInputs: Sendable {
     /// Failed Cypress tests in their latest results; nil = no E2E suite.
     public var e2eFailures: Int?
     public var e2eHasResults = false
+    /// Failed Vitest / Jest tests in their latest results; nil = no JavaScript unit tests.
+    public var jsFailures: Int?
+    public var jsHasResults = false
+    /// "Vitest" / "Jest", for the check's text.
+    public var jsRunner = "JS"
 
     public init(tests: Tests? = nil, coverage: Double? = nil, previousCoverage: Double? = nil, coverageThreshold: Double? = nil,
                 phpstan: Tool? = nil, pint: Tool? = nil, e2eFailures: Int? = nil, e2eHasResults: Bool = false) {
@@ -77,7 +102,7 @@ public struct QualityGateInputs: Sendable {
 
 public struct GateCheck: Codable, Sendable, Equatable, Identifiable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
-        case tests, coverage, coverageTrend, phpstan, pint, e2e, duration
+        case tests, coverage, coverageTrend, phpstan, pint, e2e, jsUnit, duration
     }
 
     public enum Status: String, Codable, Sendable {
@@ -128,7 +153,7 @@ public enum QualityGate {
             checks.append(GateCheck(kind: kind, status: status, title: title, detail: detail))
         }
 
-        if rules.noFailingTests {
+        if rules.noFailingTests, input.hasPHPTests {
             let title = "No failing tests"
             if let t = input.tests {
                 switch t.status {
@@ -145,7 +170,7 @@ public enum QualityGate {
             }
         }
 
-        if rules.minimumCoverage, let threshold = input.coverageThreshold {
+        if rules.minimumCoverage, input.hasPHPTests, let threshold = input.coverageThreshold {
             let title = "Coverage at least \(percent(threshold))"
             if let c = input.coverage {
                 c + 1e-9 >= threshold
@@ -156,7 +181,7 @@ public enum QualityGate {
             }
         }
 
-        if rules.coverageNotDropping, input.coverage != nil || input.previousCoverage != nil {
+        if rules.coverageNotDropping, input.hasPHPTests, input.coverage != nil || input.previousCoverage != nil {
             let title = "Coverage not dropping"
             if let c = input.coverage, let p = input.previousCoverage {
                 c + rules.coverageTolerance + 1e-9 >= p
@@ -211,7 +236,18 @@ public enum QualityGate {
             }
         }
 
-        if let limit = rules.maxDurationSeconds {
+        if rules.noFailingJSTests, let failures = input.jsFailures {
+            let title = "No failing JS tests"
+            if !input.jsHasResults {
+                add(.jsUnit, .missing, title, "Run the \(input.jsRunner) tests")
+            } else {
+                failures == 0
+                    ? add(.jsUnit, .passed, title, "No \(input.jsRunner) failures in the latest results")
+                    : add(.jsUnit, .failed, title, "\(failures) \(input.jsRunner) test\(failures == 1 ? "" : "s") failing in the latest results")
+            }
+        }
+
+        if let limit = rules.maxDurationSeconds, input.hasPHPTests {
             let title = "Full run under \(seconds(limit * 1000))"
             if let ms = input.tests?.durationMs {
                 ms <= limit * 1000

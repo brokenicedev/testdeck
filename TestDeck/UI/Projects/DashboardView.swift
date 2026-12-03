@@ -20,7 +20,10 @@ struct DashboardView: View {
                                coverage: session.coverageSummaries.first?.lineRate, coverageThreshold: project.coverageThreshold,
                                regressions: regressions,
                                e2eTests: session.cypress?.specs.flatMap { $0.tests.map(\.discovered) } ?? [],
-                               e2eStatus: { session.status(of: $0) })
+                               e2eStatus: { session.status(of: $0) },
+                               jsTests: session.jsUnit?.specs.flatMap { $0.tests.map { $0.discovered(style: .jsUnit) } } ?? [],
+                               jsRunner: session.jsUnit?.framework.displayName ?? "Vitest",
+                               jsStatus: { session.status(of: $0) })
     }
 
     var body: some View {
@@ -32,7 +35,7 @@ struct DashboardView: View {
                                 do { try session.runPreCommitCheck() } catch { appState.show(.error, error.localizedDescription) }
                             }) { editingGate = true }
             if runs.isEmpty {
-                firstRunCard
+                if session.catalog?.runner != nil { firstRunCard }
             } else {
                 // Same-height charts in one row, then the lists at full width (whole test names).
                 // Charts share the full width equally; two per row only when the window is narrow.
@@ -270,6 +273,7 @@ struct DashboardView: View {
     /// PHP suites plus the Cypress specs, as in the Tests page.
     private func suites(_ d: ProjectDashboard) -> [(name: String, count: Int, isE2E: Bool)] {
         d.perSuite.map { ($0.name, $0.count, false) }
+            + (session.jsUnit.map { [("JS · \($0.framework.displayName)", $0.testCount, false)] } ?? [])
             + (session.cypress.map { [("E2E · Cypress", $0.testCount, true)] } ?? [])
     }
 
@@ -323,13 +327,16 @@ struct DashboardView: View {
     private func testsCaption(_ d: ProjectDashboard) -> String {
         guard session.catalog != nil || session.cypress != nil else { return "Discovering…" }
         let e2e = d.perFramework.first { $0.name == "Cypress" }?.count ?? 0
-        if e2e > 0, d.discoveredTests > e2e {
-            return "\(d.discoveredTests - e2e) PHP · \(e2e) E2E"
+        let js = session.jsUnit?.testCount ?? 0
+        let php = d.discoveredTests - e2e - js
+        if [php, js, e2e].filter({ $0 > 0 }).count > 1 {
+            return [php > 0 ? "\(php) PHP" : nil, js > 0 ? "\(js) JS" : nil, e2e > 0 ? "\(e2e) E2E" : nil]
+                .compactMap { $0 }.joined(separator: " · ")
         }
         if d.perFramework.count > 1 {
             return d.perFramework.map { "\($0.count) \($0.name)" }.joined(separator: " · ")
         }
-        let files = (session.catalog?.fileCount ?? 0) + (session.cypress?.specs.count ?? 0)
+        let files = (session.catalog?.fileCount ?? 0) + (session.cypress?.specs.count ?? 0) + (session.jsUnit?.specs.count ?? 0)
         return "\(files) files" + (d.perFramework.first.map { " · \($0.name)" } ?? "")
     }
 

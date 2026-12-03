@@ -203,6 +203,7 @@ extension RunConfiguration.Step {
         case .pint: "paintbrush.pointed"
         case .phpstan: "magnifyingglass.circle"
         case .command: "terminal"
+        case .jsTests: "curlybraces"
         }
     }
 }
@@ -258,6 +259,7 @@ struct ConfigurationEditorSheet: View {
                         Button("Tests") { configuration.steps.append(.init(scope: .all)) }
                         Button("Code style (Pint)") { configuration.steps.append(.init(kind: .pint)) }
                         Button("Static analysis (PHPStan)") { configuration.steps.append(.init(kind: .phpstan)) }
+                        Button("JavaScript tests (\(session.jsUnit?.framework.displayName ?? "Vitest / Jest"))") { configuration.steps.append(.init(kind: .jsTests)) }
                         Button("Command") { configuration.steps.append(.init(kind: .command, command: "")) }
                     } label: {
                         Label("Add Step", systemImage: "plus")
@@ -266,7 +268,7 @@ struct ConfigurationEditorSheet: View {
                 } header: {
                     Text("Steps, in order")
                 } footer: {
-                    Text("Test steps run the project's test runner; extra arguments are passed as they are, e.g. --stop-on-failure. Pint only checks (it never rewrites files), PHPStan only reads the code. Commands run in the project folder on this Mac, e.g. npm run build.")
+                    Text("Test steps run the project's test runner; extra arguments are passed as they are, e.g. --stop-on-failure. Pint only checks (it never rewrites files), PHPStan only reads the code. JavaScript tests run Vitest or Jest on this Mac. Commands run in the project folder on this Mac, e.g. npm run build.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -350,6 +352,7 @@ private struct StepEditor: View {
                 Text("Tests").tag(RunConfiguration.Step.Kind.tests)
                 Text("Code style (Pint)").tag(RunConfiguration.Step.Kind.pint)
                 Text("Static analysis (PHPStan)").tag(RunConfiguration.Step.Kind.phpstan)
+                Text("JavaScript tests").tag(RunConfiguration.Step.Kind.jsTests)
                 Text("Command").tag(RunConfiguration.Step.Kind.command)
             }
             switch step.kind {
@@ -376,6 +379,12 @@ private struct StepEditor: View {
                 if !session.hasPint { Text("Pint is not installed: the step will be skipped.").font(.caption).foregroundStyle(.orange) }
             case .phpstan:
                 if !session.hasPHPStan { Text("PHPStan is not installed: the step will be skipped.").font(.caption).foregroundStyle(.orange) }
+            case .jsTests:
+                if let js = session.jsUnit {
+                    Text("Every \(js.framework.displayName) test, on this Mac.").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("The project has no Vitest or Jest: the step will be skipped.").font(.caption).foregroundStyle(.orange)
+                }
             }
         }
         .padding(.vertical, 4)

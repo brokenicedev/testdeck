@@ -16,6 +16,8 @@ public struct CoverageSummary: Codable, Sendable, Identifiable, Equatable, Fetch
     public var methodsCovered: Int?
     public var branchesTotal: Int?
     public var branchesCovered: Int?
+    /// "php" (PHPUnit / Pest runs) or "js" (Vitest / Jest runs).
+    public var language: String = "php"
 
     public static let databaseTableName = "coverage_report"
 
@@ -50,12 +52,14 @@ public struct CoverageStore: Sendable {
 
     /// Saves the report of a run (the run must already be in the history).
     @discardableResult
-    public func save(_ report: CoverageReport, runId: String, projectId: Int64, driver: String?, at date: Date = Date()) throws -> CoverageSummary {
+    public func save(_ report: CoverageReport, runId: String, projectId: Int64, driver: String?, language: String = "php",
+                     at date: Date = Date()) throws -> CoverageSummary {
         try database.writer.write { db in
             var summary = CoverageSummary(runId: runId, projectId: projectId, format: report.format.rawValue, driver: driver, createdAt: date,
                                           linesTotal: report.linesTotal, linesCovered: report.linesCovered,
                                           methodsTotal: report.methodsTotal, methodsCovered: report.methodsCovered,
-                                          branchesTotal: report.branchesTotal, branchesCovered: report.branchesCovered)
+                                          branchesTotal: report.branchesTotal, branchesCovered: report.branchesCovered,
+                                          language: language)
             try summary.insert(db)
             for f in report.files {
                 var r = CoverageFileRecord(reportId: summary.id!, path: f.path, data: f)
@@ -66,15 +70,18 @@ public struct CoverageStore: Sendable {
     }
 
     /// Newest first.
-    public func summaries(projectId: Int64, limit: Int = 200) throws -> [CoverageSummary] {
+    public func summaries(projectId: Int64, language: String = "php", limit: Int = 200) throws -> [CoverageSummary] {
         try database.reader.read { db in
-            try CoverageSummary.filter(Column("projectId") == projectId).order(Column("createdAt").desc).limit(limit).fetchAll(db)
+            try CoverageSummary.filter(Column("projectId") == projectId && Column("language") == language)
+                .order(Column("createdAt").desc).limit(limit).fetchAll(db)
         }
     }
 
-    public func observeSummaries(projectId: Int64) -> AsyncValueObservation<[CoverageSummary]> {
+    /// Newest first, one language: PHP and JavaScript coverage are separate trends.
+    public func observeSummaries(projectId: Int64, language: String = "php") -> AsyncValueObservation<[CoverageSummary]> {
         ValueObservation.tracking { db in
-            try CoverageSummary.filter(Column("projectId") == projectId).order(Column("createdAt").desc).limit(200).fetchAll(db)
+            try CoverageSummary.filter(Column("projectId") == projectId && Column("language") == language)
+                .order(Column("createdAt").desc).limit(200).fetchAll(db)
         }
         .values(in: database.reader)
     }

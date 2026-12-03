@@ -191,6 +191,9 @@ struct QualityGateRulesSheet: View {
                             .disabled(limitMinutes == nil)
                         Text("minutes").foregroundStyle(.secondary)
                     }
+                    if let js = session.jsUnit {
+                        Toggle("No failing JS tests (latest \(js.framework.displayName) results)", isOn: $rules.noFailingJSTests)
+                    }
                     if session.cypress != nil {
                         Toggle("No failing E2E tests (latest Cypress results)", isOn: $rules.noFailingE2E)
                     }

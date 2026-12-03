@@ -101,4 +101,29 @@ import Testing
         _ = try HistoryStore(database: db).save(run, outcomes: [])
         #expect(try HistoryStore(database: db).runs(projectId: id).first?.gate == gate)
     }
+
+    @Test func javaScriptTestsRule() throws {
+        var input = QualityGateInputs(tests: .init(status: .passed, failures: 0, total: 3, durationMs: 10, date: Date()))
+        #expect(QualityGate.evaluate(.defaults, input).checks.allSatisfy { $0.kind != .jsUnit })   // no JS tests
+        input.jsFailures = 0
+        input.jsRunner = "Vitest"
+        #expect(QualityGate.evaluate(.defaults, input).checks.first { $0.kind == .jsUnit }?.status == .missing)
+        input.jsHasResults = true
+        input.jsFailures = 2
+        let check = try #require(QualityGate.evaluate(.defaults, input).checks.first { $0.kind == .jsUnit })
+        #expect(check.status == .failed && check.detail == "2 Vitest tests failing in the latest results")
+
+        // A JavaScript-only project: no PHP rules.
+        var jsOnly = QualityGateInputs()
+        jsOnly.hasPHPTests = false
+        jsOnly.jsFailures = 0
+        jsOnly.jsHasResults = true
+        #expect(QualityGate.evaluate(.defaults, jsOnly).checks.map(\.kind) == [.jsUnit])
+        #expect(QualityGate.evaluate(.defaults, jsOnly).status == .passed)
+
+        // Rules stored before the JS rule existed decode with it on.
+        let old = #"{"noFailingTests":false,"minimumCoverage":true,"coverageNotDropping":true,"coverageTolerance":0.001,"noNewPHPStanErrors":true,"pintClean":true,"noFailingE2E":true}"#
+        let rules = try JSONDecoder().decode(QualityGateRules.self, from: Data(old.utf8))
+        #expect(!rules.noFailingTests && rules.noFailingJSTests && rules.maxDurationSeconds == nil)
+    }
 }
