@@ -17,36 +17,36 @@ struct SidebarView: View {
         let library = appState.library
         List(selection: $selection) {
             if library.projects.isEmpty {
-                Section("Projects") {
-                    Text("No projects yet")
+                Section(tr("Projects")) {
+                    Text(tr("No projects yet"))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
             } else {
                 let favorites = filtered(library.favorites)
                 if !favorites.isEmpty {
-                    section("Favorites", key: "favorites", projects: favorites)
+                    section(tr("Favorites"), key: "favorites", projects: favorites)
                 }
                 ForEach(library.groups) { group in
                     section(group.name, key: "group-\(group.id ?? 0)", projects: filtered(library.projects(in: group).filter { !$0.isFavorite }), group: group)
                 }
                 let ungrouped = filtered(library.ungrouped.filter { !$0.isFavorite })
                 if !ungrouped.isEmpty || library.groups.isEmpty {
-                    section(library.groups.isEmpty ? "Projects" : "Ungrouped", key: "ungrouped", projects: ungrouped)
+                    section(library.groups.isEmpty ? tr("Projects") : tr("Ungrouped"), key: "ungrouped", projects: ungrouped)
                 }
             }
         }
         .listStyle(.sidebar)
-        .searchable(text: $search, placement: .sidebar, prompt: "Search projects")
+        .searchable(text: $search, placement: .sidebar, prompt: tr("Search projects"))
         .toolbar {
             ToolbarItem {
                 Menu {
-                    Button("Add Project…") { appState.chooseAndAddProjects() }
-                    Button("New Group…") { nameEdit = .newGroup(moving: nil) }
+                    Button(tr("Add Project…")) { appState.chooseAndAddProjects() }
+                    Button(tr("New Group…")) { nameEdit = .newGroup(moving: nil) }
                 } label: {
-                    Label("Add", systemImage: "plus")
+                    Label(tr("Add"), systemImage: "plus")
                 }
-                .help("Add a project or a group")
+                .help(tr("Add a project or a group"))
             }
         }
         .projectEditing(nameEdit: $nameEdit, removing: $removing, appState: appState)
@@ -66,7 +66,7 @@ struct SidebarView: View {
                     }
             }
             if projects.isEmpty {
-                Text(search.isEmpty ? "Empty" : "No matches")
+                Text(search.isEmpty ? tr("Empty") : tr("No matches"))
                     .font(.callout)
                     .foregroundStyle(.tertiary)
             }
@@ -74,8 +74,8 @@ struct SidebarView: View {
             Text(title)
                 .contextMenu {
                     if let group, let id = group.id {
-                        Button("Rename Group…") { nameEdit = .renameGroup(group) }
-                        Button("Delete Group", role: .destructive) {
+                        Button(tr("Rename Group…")) { nameEdit = .renameGroup(group) }
+                        Button(tr("Delete Group"), role: .destructive) {
                             appState.perform { try $0.deleteGroup(id) }
                         }
                     }
@@ -129,13 +129,13 @@ struct ProjectRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .symbolEffect(.pulse, options: .repeating)
-                    .help("Watch Mode is on")
+                    .help(tr("Watch Mode is on"))
             }
             if !project.folderExists {
                 Spacer(minLength: 0)
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
-                    .help("Folder not found")
+                    .help(tr("Folder not found"))
             }
         }
         .padding(.vertical, 3)

@@ -17,6 +17,7 @@ let package = Package(
         .target(name: "TestDeckKit", dependencies: [
             .product(name: "GRDB", package: "GRDB.swift"),
             .product(name: "DeckProcess", package: "DeckKit"),
+            .product(name: "DeckLocalization", package: "DeckKit"),
         ]),
         .testTarget(name: "TestDeckKitTests", dependencies: ["TestDeckKit"], resources: [.copy("Fixtures")]),
     ]

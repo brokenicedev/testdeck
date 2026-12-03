@@ -91,7 +91,7 @@ enum CypressError: LocalizedError {
     case notInstalled
     var errorDescription: String? {
         switch self {
-        case .notInstalled: "Cypress is not installed in node_modules: run npm install first."
+        case .notInstalled: tr("Cypress is not installed in node_modules: run npm install first.")
         }
     }
 }
@@ -246,12 +246,12 @@ extension ProjectSession {
             status = code == 0 ? .passed : .failed
             if code != 0, outcomes.isEmpty {
                 status = .couldNotRun
-                state.detail = Self.cypressProblem(in: state.output) ?? "Cypress exited with code \(code) before running any test."
+                state.detail = Self.cypressProblem(in: state.output) ?? tr("Cypress exited with code {1} before running any test.", "\(code)")
             }
         case .cancelled: status = .cancelled
         case .timedOut:
             status = .failed
-            state.detail = "Stopped after the 2 hour limit."
+            state.detail = tr("Stopped after the 2 hour limit.")
         case .failedToRun(let message):
             status = .couldNotRun
             state.detail = message
@@ -260,7 +260,7 @@ extension ProjectSession {
 
         // Stopped before Cypress's after() hook: put the development .env back.
         if let restored = try? CypressEnvironmentCheck.restoreIfSwapped(root: root), restored {
-            state.detail = [state.detail, "The development .env was restored (the run ended before Cypress could do it)."]
+            state.detail = [state.detail, tr("The development .env was restored (the run ended before Cypress could do it).")]
                 .compactMap { $0 }.joined(separator: " ")
         }
         if let cypress { cypressEnvironment = CypressEnvironmentCheck.inspect(root: root, catalog: cypress) }
@@ -377,7 +377,7 @@ extension ProjectSession {
                 await refresh()
             } else {
                 let last = tail.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.suffix(3).joined(separator: "\n")
-                nodeInstall = .failed("\(spec.commandLine) failed" + (last.isEmpty ? "." : ":\n\(last)"))
+                nodeInstall = .failed(tr("{1} failed", "\(spec.commandLine)") + (last.isEmpty ? "." : ":\n\(last)"))
             }
         } catch {
             nodeInstall = .failed(error.localizedDescription)

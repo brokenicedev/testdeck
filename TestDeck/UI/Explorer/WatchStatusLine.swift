@@ -13,10 +13,10 @@ struct WatchStatusLine: View {
             Image(systemName: "eye.fill")
                 .foregroundStyle(DeckStyle.accent)
                 .symbolEffect(.pulse, options: .repeating)
-            Text("Watching")
+            Text(tr("Watching"))
                 .font(.callout.weight(.semibold))
             Menu {
-                Picker("Run on save", selection: Binding(get: { session.watchStrategy }, set: { session.watchStrategy = $0 })) {
+                Picker(tr("Run on save"), selection: Binding(get: { session.watchStrategy }, set: { session.watchStrategy = $0 })) {
                     ForEach(WatchStrategy.allCases) { strategy in
                         Text(strategy.title).tag(strategy)
                         Text(strategy.detail)
@@ -39,17 +39,17 @@ struct WatchStatusLine: View {
                     .font(.callout)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text(activity.date.formatted(date: .omitted, time: .shortened))
+                Text(activity.date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(Localization.locale)))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                 if activity.kind == .affectsAll {
-                    Button("Run All", action: onRunAll)
+                    Button(tr("Run All"), action: onRunAll)
                         .buttonStyle(.deckOutline())
                         .controlSize(.small)
                         .disabled(session.isRunning)
                 }
             } else {
-                Text("Save a file: the related tests run here.")
+                Text(tr("Save a file: the related tests run here."))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -61,7 +61,7 @@ struct WatchStatusLine: View {
                 Image(systemName: "xmark")
             }
             .buttonStyle(.deckIcon())
-            .help("Stop watching")
+            .help(tr("Stop watching"))
         }
         .padding(.horizontal, DeckMetrics.spacingL)
         .padding(.vertical, DeckMetrics.spacingS)

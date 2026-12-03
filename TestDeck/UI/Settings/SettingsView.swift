@@ -7,9 +7,9 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             GeneralSettingsView()
-                .tabItem { Label("General", systemImage: "gearshape") }
+                .tabItem { Label(tr("General"), systemImage: "gearshape") }
             ThemeSettingsView()
-                .tabItem { Label("Appearance", systemImage: "paintpalette") }
+                .tabItem { Label(tr("Appearance"), systemImage: "paintpalette") }
         }
         .frame(width: 600, height: 600)
     }
@@ -22,55 +22,62 @@ struct GeneralSettingsView: View {
     @AppStorage(ProjectSession.keepRunsKey) private var keepRuns = 200
     @AppStorage(RunNotifier.enabledKey) private var notifyRuns = true
     @State private var updater = AppUpdater.shared
+    @Environment(AppState.self) private var appState
     private let editors = ExternalApps.editors
     private let terminals = ExternalApps.terminals
 
     var body: some View {
+        @Bindable var appState = appState
         Form {
             Section {
-                appPicker("Editor", selection: $editor, apps: editors)
-                appPicker("Terminal", selection: $terminal, apps: terminals)
+                Picker(tr("Language"), selection: $appState.language) {
+                    ForEach(AppLanguage.allCases) { Text($0.displayName).tag($0) }
+                }
+            }
+            Section {
+                appPicker(tr("Editor"), selection: $editor, apps: editors)
+                appPicker(tr("Terminal"), selection: $terminal, apps: terminals)
             } header: {
-                Text("Open projects with")
+                Text(tr("Open projects with"))
             } footer: {
-                Text("Only installed apps are listed.")
+                Text(tr("Only installed apps are listed."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Section {
-                Toggle("Notify when a run ends in the background", isOn: $notifyRuns)
+                Toggle(tr("Notify when a run ends in the background"), isOn: $notifyRuns)
             } header: {
-                Text("Notifications")
+                Text(tr("Notifications"))
             } footer: {
-                Text("Useful with Watch Mode and long runs: a notification with the result when TestDeck is not in front.")
+                Text(tr("Useful with Watch Mode and long runs: a notification with the result when TestDeck is not in front."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Section {
                 Stepper(value: $keepRuns, in: 10...5000, step: 10) {
-                    LabeledContent("Runs kept per project", value: "\(keepRuns)")
+                    LabeledContent(tr("Runs kept per project"), value: "\(keepRuns)")
                 }
             } header: {
-                Text("History")
+                Text(tr("History"))
             } footer: {
-                Text("Older runs, their results and output files are deleted automatically.")
+                Text(tr("Older runs, their results and output files are deleted automatically."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Section {
-                Toggle("Check for updates automatically", isOn: $updater.automaticallyChecksForUpdates)
-                LabeledContent("Version", value: updater.currentVersion)
+                Toggle(tr("Check for updates automatically"), isOn: $updater.automaticallyChecksForUpdates)
+                LabeledContent(tr("Version"), value: updater.currentVersion)
                 HStack {
-                    Text(updater.lastCheck.map { "Last checked \($0.formatted(.relative(presentation: .named)))" } ?? "Not checked yet")
+                    Text(updater.lastCheck.map { tr("Last checked {1}", "\($0.formatted(.relative(presentation: .named).locale(Localization.locale)))") } ?? tr("Not checked yet"))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("Check Now") { updater.checkForUpdates() }
+                    Button(tr("Check Now")) { updater.checkForUpdates() }
                         .disabled(!updater.canCheckForUpdates)
                 }
             } header: {
-                Text("Updates")
+                Text(tr("Updates"))
             } footer: {
-                Text("New versions are published on GitHub; TestDeck asks before installing them.")
+                Text(tr("New versions are published on GitHub; TestDeck asks before installing them."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -81,7 +88,7 @@ struct GeneralSettingsView: View {
     @ViewBuilder
     private func appPicker(_ title: String, selection: Binding<String>, apps: [ExternalApp]) -> some View {
         if apps.isEmpty {
-            LabeledContent(title, value: "None installed")
+            LabeledContent(title, value: tr("None installed"))
         } else {
             // Saved choice if still installed, otherwise the first installed app (same rule as ExternalApps).
             let current = apps.first { $0.id == selection.wrappedValue }?.id ?? apps[0].id

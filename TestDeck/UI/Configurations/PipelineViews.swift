@@ -41,14 +41,14 @@ struct PipelineRunCard: View {
                 }
                 Spacer()
                 if !state.log.isEmpty {
-                    Button(showLog ? "Hide Output" : "Show Output") { showLog.toggle() }
+                    Button(showLog ? tr("Hide Output") : tr("Show Output")) { showLog.toggle() }
                         .buttonStyle(.deckOutline(compact: true))
                 }
                 if state.isActive {
                     Button {
                         Task { await session.stopPipeline() }
                     } label: {
-                        Label("Stop", systemImage: "stop.fill")
+                        Label(tr("Stop"), systemImage: "stop.fill")
                     }
                     .buttonStyle(.deckOutline(accent: .red, compact: true))
                 } else {
@@ -58,7 +58,7 @@ struct PipelineRunCard: View {
                         Image(systemName: "xmark")
                     }
                     .buttonStyle(.borderless)
-                    .help("Hide")
+                    .help(tr("Hide"))
                 }
             }
             .padding(DeckMetrics.spacingL)
@@ -76,7 +76,7 @@ struct PipelineRunCard: View {
                     }
                     Spacer()
                     if let d = step.duration {
-                        Text(d.formatted(.units(allowed: [.minutes, .seconds], width: .narrow, fractionalPart: .show(length: 1))))
+                        Text(d.formatted(.units(allowed: [.minutes, .seconds], width: .narrow, fractionalPart: .show(length: 1)).locale(Localization.locale)))
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -89,11 +89,11 @@ struct PipelineRunCard: View {
                         Image(systemName: state.gate?.status.symbol ?? "seal")
                             .foregroundStyle(state.gate?.status.color ?? .secondary)
                             .frame(width: 20)
-                        Text("Quality Gate")
+                        Text(tr("Quality Gate"))
                         if let gate = state.gate {
                             Text(gate.status.title).font(.caption.weight(.semibold)).foregroundStyle(gate.status.color)
                         } else {
-                            Text(state.isActive ? "At the end" : "Not evaluated").font(.caption).foregroundStyle(.secondary)
+                            Text(state.isActive ? tr("At the end") : tr("Not evaluated")).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                     }
@@ -135,11 +135,11 @@ struct PipelineRunCard: View {
         switch state.phase {
         case .running:
             let i = (state.steps.firstIndex { $0.status == .running } ?? 0) + 1
-            return "Step \(i) of \(state.steps.count)…"
+            return tr("Step {1} of {2}…", "\(i)", "\(state.steps.count)")
         case .finished(let passed):
-            return (passed ? "Ready" : "Not ready") + " · " + state.startedAt.formatted(date: .omitted, time: .shortened)
+            return (passed ? tr("Ready") : tr("Not ready")) + " · " + state.startedAt.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(Localization.locale))
         case .stopped:
-            return "Stopped"
+            return tr("Stopped")
         }
     }
 }

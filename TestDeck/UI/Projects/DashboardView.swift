@@ -78,23 +78,23 @@ struct DashboardView: View {
 
     private func kpis(_ d: ProjectDashboard) -> some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: DeckMetrics.spacingM)], spacing: DeckMetrics.spacingM) {
-            StatTile(systemImage: "testtube.2", tint: DeckStyle.accent, value: "\(d.discoveredTests)", label: "Tests",
+            StatTile(systemImage: "testtube.2", tint: DeckStyle.accent, value: "\(d.discoveredTests)", label: tr("Tests"),
                      caption: testsCaption(d))
-                .help(d.perFramework.map { "\($0.name): \($0.count) tests" }.joined(separator: "\n"))
-            StatTile(systemImage: "checkmark.circle.fill", tint: .green, value: "\(d.passed)", label: "Passed",
-                     caption: d.successRate.map { "Success rate \(percent($0))" } ?? "No results yet")
-            StatTile(systemImage: "xmark.circle.fill", tint: d.failed > 0 ? .red : .secondary, value: "\(d.failed)", label: "Failing",
-                     caption: d.regressions.map { $0 > 0 ? "\($0) regression\($0 == 1 ? "" : "s") in the last full run" : "No regressions" } ?? "Latest result per test")
-            StatTile(systemImage: "circle.dashed", tint: .secondary, value: "\(d.notRun)", label: "Not run",
-                     caption: d.skipped > 0 ? "\(d.skipped) skipped or incomplete" : "Never executed")
+                .help(d.perFramework.map { tr("{1}: {2} tests", "\($0.name)", "\($0.count)") }.joined(separator: "\n"))
+            StatTile(systemImage: "checkmark.circle.fill", tint: .green, value: "\(d.passed)", label: tr("Passed"),
+                     caption: d.successRate.map { tr("Success rate {1}", "\(percent($0))") } ?? tr("No results yet"))
+            StatTile(systemImage: "xmark.circle.fill", tint: d.failed > 0 ? .red : .secondary, value: "\(d.failed)", label: tr("Failing"),
+                     caption: d.regressions.map { $0 > 0 ? trCount($0, one: "{1} regression in the last full run", other: "{1} regressions in the last full run") : tr("No regressions") } ?? tr("Latest result per test"))
+            StatTile(systemImage: "circle.dashed", tint: .secondary, value: "\(d.notRun)", label: tr("Not run"),
+                     caption: d.skipped > 0 ? tr("{1} skipped or incomplete", "\(d.skipped)") : tr("Never executed"))
             StatTile(systemImage: "chart.bar.doc.horizontal", tint: coverageTint(d), value: d.coverage.map { percent($0) } ?? "—",
-                     label: "Coverage",
-                     caption: d.coverageThreshold.map { "Minimum \(percent($0))" } ?? (d.coverage == nil ? "Not measured yet" : "No minimum set"))
+                     label: tr("Coverage"),
+                     caption: d.coverageThreshold.map { tr("Minimum {1}", "\(percent($0))") } ?? (d.coverage == nil ? tr("Not measured yet") : tr("No minimum set")))
             StatTile(systemImage: "flag.checkered", tint: fullRunTint(d), value: d.lastFullRun.flatMap(\.durationMs).map(seconds) ?? "—",
-                     label: "Last full run",
-                     caption: d.lastFullRun.map { $0.startedAt.formatted(.relative(presentation: .named)) + ($0.failures > 0 ? " · \($0.failures) failed" : "") } ?? "Run all tests once")
-            StatTile(systemImage: "clock.arrow.circlepath", tint: .purple, value: "\(d.runCount)", label: "Runs",
-                     caption: d.averageFullRunMs.map { "Avg full \(seconds($0))" } ?? (d.lastRun.map { "Last \($0.startedAt.formatted(.relative(presentation: .named)))" } ?? "None yet"))
+                     label: tr("Last full run"),
+                     caption: d.lastFullRun.map { $0.startedAt.formatted(.relative(presentation: .named).locale(Localization.locale)) + ($0.failures > 0 ? tr(" · {1} failed", "\($0.failures)") : "") } ?? tr("Run all tests once"))
+            StatTile(systemImage: "clock.arrow.circlepath", tint: .purple, value: "\(d.runCount)", label: tr("Runs"),
+                     caption: d.averageFullRunMs.map { tr("Avg full {1}", "\(seconds($0))") } ?? (d.lastRun.map { tr("Last {1}", "\($0.startedAt.formatted(.relative(presentation: .named).locale(Localization.locale)))") } ?? tr("None yet")))
             environmentTile
         }
     }
@@ -108,21 +108,21 @@ struct DashboardView: View {
         } label: {
             StatTile(systemImage: ok == false ? "exclamationmark.triangle.fill" : "server.rack",
                      tint: ok == nil ? .secondary : (ok! ? .green : .orange),
-                     value: ok == nil ? "—" : (ok! ? "Ready" : "Problems"), label: profile?.name ?? "No environment",
+                     value: ok == nil ? "—" : (ok! ? tr("Ready") : tr("Problems")), label: profile?.name ?? tr("No environment"),
                      caption: validation.map { "PHP \($0.phpVersion ?? "?")\($0.coverageDrivers.isEmpty ? "" : " · " + $0.coverageDrivers.joined(separator: ", "))" }
-                        ?? "Click to validate")
+                        ?? tr("Click to validate"))
         }
         .buttonStyle(.plain)
         .disabled(profile == nil)
-        .help("Validate the default environment")
+        .help(tr("Validate the default environment"))
     }
 
     private var firstRunCard: some View {
         HStack(spacing: DeckMetrics.spacingL) {
             Image(systemName: "chart.xyaxis.line").font(.system(size: 30)).foregroundStyle(DeckStyle.accent)
             VStack(alignment: .leading, spacing: 4) {
-                Text("Run the tests to fill the dashboard").font(.headline)
-                Text("Results, durations, failures and coverage of every run are collected here over time.")
+                Text(tr("Run the tests to fill the dashboard")).font(.headline)
+                Text(tr("Results, durations, failures and coverage of every run are collected here over time."))
                     .foregroundStyle(.secondary)
             }
             Spacer()
@@ -131,7 +131,7 @@ struct DashboardView: View {
                     do { try await session.run(.all) } catch { appState.show(.error, error.localizedDescription) }
                 }
             } label: {
-                Label("Run All", systemImage: "play.fill")
+                Label(tr("Run All"), systemImage: "play.fill")
             }
             .buttonStyle(.borderedProminent)
             .tint(.green)
@@ -152,33 +152,33 @@ struct DashboardView: View {
     }
 
     private func resultsChart(_ d: ProjectDashboard) -> some View {
-        chartCard("Results per run") {
+        chartCard(tr("Results per run")) {
             Chart {
                 ForEach(Array(d.timeline.enumerated()), id: \.element.id) { i, p in
                     BarMark(x: .value("Run", i + 1), y: .value("Tests", p.passed))
-                        .foregroundStyle(by: .value("Result", "Passed"))
+                        .foregroundStyle(by: .value("Result", tr("Passed")))
                         .opacity(p.isFullRun ? 1 : 0.45)
                     BarMark(x: .value("Run", i + 1), y: .value("Tests", p.failed))
-                        .foregroundStyle(by: .value("Result", "Failed"))
+                        .foregroundStyle(by: .value("Result", tr("Failed")))
                         .opacity(p.isFullRun ? 1 : 0.45)
                     BarMark(x: .value("Run", i + 1), y: .value("Tests", p.skipped))
-                        .foregroundStyle(by: .value("Result", "Skipped"))
+                        .foregroundStyle(by: .value("Result", tr("Skipped")))
                         .opacity(p.isFullRun ? 1 : 0.45)
                 }
             }
-            .chartForegroundStyleScale(["Passed": Color.green, "Failed": Color.red, "Skipped": Color.gray])
+            .chartForegroundStyleScale([tr("Passed"): Color.green, tr("Failed"): Color.red, tr("Skipped"): Color.gray])
             .chartXAxis(.hidden)
             .chartLegend(position: .top, alignment: .leading)
             .overlay(alignment: .bottomTrailing) {
-                Text("Faded bars: partial runs").font(.caption2).foregroundStyle(.tertiary)
+                Text(tr("Faded bars: partial runs")).font(.caption2).foregroundStyle(.tertiary)
             }
         }
     }
 
     private func distributionChart(_ d: ProjectDashboard) -> some View {
-        let slices: [(String, Int, Color)] = [("Passed", d.passed, .green), ("Failing", d.failed, .red),
-                                              ("Skipped", d.skipped, .gray), ("Not run", d.notRun, Color.secondary.opacity(0.35))]
-        return chartCard("Current status of all tests") {
+        let slices: [(String, Int, Color)] = [(tr("Passed"), d.passed, .green), (tr("Failing"), d.failed, .red),
+                                              (tr("Skipped"), d.skipped, .gray), (tr("Not run"), d.notRun, Color.secondary.opacity(0.35))]
+        return chartCard(tr("Current status of all tests")) {
             HStack(spacing: DeckMetrics.spacingL) {
                 Chart(slices.filter { $0.1 > 0 }, id: \.0) { slice in
                     SectorMark(angle: .value("Tests", slice.1), innerRadius: .ratio(0.62), angularInset: 1.5)
@@ -201,7 +201,7 @@ struct DashboardView: View {
     }
 
     private func durationChart(_ d: ProjectDashboard) -> some View {
-        chartCard("Run duration") {
+        chartCard(tr("Run duration")) {
             Chart {
                 ForEach(Array(d.timeline.enumerated()), id: \.element.id) { i, p in
                     if let ms = p.durationMs {
@@ -216,13 +216,13 @@ struct DashboardView: View {
                 }
             }
             .chartXAxis(.hidden)
-            .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let s = v.as(Double.self) { Text("\(Int(s))s") } } } }
+            .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let s = v.as(Double.self) { Text(tr("{1}s", "\(Int(s))")) } } } }
         }
     }
 
     private var coverageChart: some View {
         let points = session.coverageSummaries.reversed().compactMap { s in s.lineRate.map { (s.createdAt, $0 * 100) } }
-        return chartCard("Coverage") {
+        return chartCard(tr("Coverage")) {
             Chart {
                 ForEach(Array(points.enumerated()), id: \.offset) { _, p in
                     LineMark(x: .value("Date", p.0), y: .value("Coverage", p.1)).interpolationMethod(.monotone)
@@ -239,7 +239,7 @@ struct DashboardView: View {
     private func slowestChart(_ d: ProjectDashboard) -> some View {
         let rows = Array(d.slowest.prefix(10))
         let longest = rows.first?.durationMs ?? 1
-        return SectionCard("Slowest tests") {
+        return SectionCard(tr("Slowest tests")) {
             // Two columns of five on a wide window, one column otherwise.
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 520), spacing: DeckMetrics.spacingL, alignment: .top)],
                       alignment: .leading, spacing: 4) {
@@ -253,17 +253,17 @@ struct DashboardView: View {
     }
 
     private func failingList(_ d: ProjectDashboard) -> some View {
-        SectionCard("Most frequent failures") {
+        SectionCard(tr("Most frequent failures")) {
             ForEach(d.mostFailing) { f in
                 HStack {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(f.name).lineLimit(1)
-                        Text("Last failed \(f.lastFailedAt.formatted(.relative(presentation: .named)))")
+                        Text(tr("Last failed {1}", "\(f.lastFailedAt.formatted(.relative(presentation: .named).locale(Localization.locale)))"))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text("\(f.failures)/\(f.runs) runs").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    Text(tr("{1}/{2} runs", "\(f.failures)", "\(f.runs)")).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                     CountPill(Int((f.failureRate * 100).rounded()), "% of runs", systemImage: "percent", color: f.failureRate > 0.5 ? .red : .orange)
                 }
                 .detailRow()
@@ -274,15 +274,15 @@ struct DashboardView: View {
     /// PHP suites plus the Cypress specs, as in the Tests page.
     private func suites(_ d: ProjectDashboard) -> [(name: String, count: Int, isE2E: Bool)] {
         d.perSuite.map { ($0.name, $0.count, false) }
-            + (session.jsUnit.map { [("JS · \($0.framework.displayName)", $0.testCount, false)] } ?? [])
-            + (session.cypress.map { [("E2E · Cypress", $0.testCount, true)] } ?? [])
-            + (session.playwright.map { [("E2E · Playwright", $0.testCount, true)] } ?? [])
+            + (session.jsUnit.map { [(tr("JS · {1}", "\($0.framework.displayName)"), $0.testCount, false)] } ?? [])
+            + (session.cypress.map { [(tr("E2E · Cypress"), $0.testCount, true)] } ?? [])
+            + (session.playwright.map { [(tr("E2E · Playwright"), $0.testCount, true)] } ?? [])
     }
 
     private func suitesChart(_ d: ProjectDashboard) -> some View {
         let rows = suites(d)
         let top = max(1, rows.map(\.count).max() ?? 1)
-        return chartCard("Tests per suite") {
+        return chartCard(tr("Tests per suite")) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(rows, id: \.name) { s in
@@ -302,7 +302,7 @@ struct DashboardView: View {
                             }
                             .frame(height: 6)
                         }
-                        .help(s.isE2E ? "\(s.count) Cypress tests" : "\(s.count) tests in the \(s.name) suite")
+                        .help(s.isE2E ? tr("{1} Cypress tests", "\(s.count)") : tr("{1} tests in the {2} suite", "\(s.count)", "\(s.name)"))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -327,19 +327,19 @@ struct DashboardView: View {
     /// "479 PHP · 100 E2E" (the tile is narrow; the frameworks are in the tooltip); files and
     /// framework when there is only one kind.
     private func testsCaption(_ d: ProjectDashboard) -> String {
-        guard session.catalog != nil || session.cypress != nil else { return "Discovering…" }
+        guard session.catalog != nil || session.cypress != nil else { return tr("Discovering…") }
         let e2e = d.perFramework.first { $0.name == "E2E" }?.count ?? 0
         let js = session.jsUnit?.testCount ?? 0
         let php = d.discoveredTests - e2e - js
         if [php, js, e2e].filter({ $0 > 0 }).count > 1 {
-            return [php > 0 ? "\(php) PHP" : nil, js > 0 ? "\(js) JS" : nil, e2e > 0 ? "\(e2e) E2E" : nil]
+            return [php > 0 ? tr("{1} PHP", "\(php)") : nil, js > 0 ? tr("{1} JS", "\(js)") : nil, e2e > 0 ? tr("{1} E2E", "\(e2e)") : nil]
                 .compactMap { $0 }.joined(separator: " · ")
         }
         if d.perFramework.count > 1 {
             return d.perFramework.map { "\($0.count) \($0.name)" }.joined(separator: " · ")
         }
         let files = (session.catalog?.fileCount ?? 0) + (session.cypress?.specs.count ?? 0) + (session.jsUnit?.specs.count ?? 0) + (session.playwright?.specs.count ?? 0)
-        return "\(files) files" + (d.perFramework.first.map { " · \($0.name)" } ?? "")
+        return tr("{1} files", "\(files)") + (d.perFramework.first.map { " · \($0.name)" } ?? "")
     }
 
     private func coverageTint(_ d: ProjectDashboard) -> Color {

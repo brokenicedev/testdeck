@@ -39,9 +39,9 @@ struct CompareRunsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DeckMetrics.spacingM) {
             HStack {
-                Text("Compare Runs").font(.title2.weight(.bold))
+                Text(tr("Compare Runs")).font(.title2.weight(.bold))
                 Spacer()
-                Picker("Before", selection: $baseID) {
+                Picker(tr("Before"), selection: $baseID) {
                     ForEach(candidates) { run in
                         Text(label(run)).tag(run.id)
                     }
@@ -52,13 +52,13 @@ struct CompareRunsSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: DeckMetrics.spacingL) {
                         summary(c)
-                        section("New failures", c.newFailures, tone: .red)
-                        section("Fixed", c.fixed, tone: .green)
-                        section("Still failing", c.stillFailing, tone: .orange)
-                        section("Added tests", c.added, tone: .blue)
-                        section("Removed tests", c.removed, tone: .gray)
-                        section("Slower", c.slower, tone: .orange, durations: true)
-                        section("Faster", c.faster, tone: .green, durations: true)
+                        section(tr("New failures"), c.newFailures, tone: .red)
+                        section(tr("Fixed"), c.fixed, tone: .green)
+                        section(tr("Still failing"), c.stillFailing, tone: .orange)
+                        section(tr("Added tests"), c.added, tone: .blue)
+                        section(tr("Removed tests"), c.removed, tone: .gray)
+                        section(tr("Slower"), c.slower, tone: .orange, durations: true)
+                        section(tr("Faster"), c.faster, tone: .green, durations: true)
                         if c.newFailures.isEmpty && c.fixed.isEmpty && c.stillFailing.isEmpty && c.added.isEmpty && c.removed.isEmpty {
                             NoticeBanner(tone: .info, message: "No test changed result between the two runs.")
                         }
@@ -72,7 +72,7 @@ struct CompareRunsSheet: View {
                     ExportMenu(formats: ReportFormat.comparisonFormats) { ReportSource(c) }
                 }
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button(tr("Done")) { dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(DeckMetrics.spacingL)
@@ -81,7 +81,7 @@ struct CompareRunsSheet: View {
     }
 
     private func label(_ run: RunRecord) -> String {
-        let date = run.startedAt.formatted(date: .abbreviated, time: .shortened)
+        let date = run.startedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localization.locale))
         return "\(date) · \(run.scopeTitle) · \(run.statusTitle)"
     }
 
@@ -93,17 +93,17 @@ struct CompareRunsSheet: View {
     }
 
     private func summary(_ c: RunComparison) -> some View {
-        SectionCard("Before → After") {
-            row("Run", c.base.startedAt.formatted(date: .abbreviated, time: .standard), c.head.startedAt.formatted(date: .abbreviated, time: .standard))
-            row("Scope", c.base.title, c.head.title)
-            row("Tests", "\(c.base.total)", "\(c.head.total)")
-            row("Failed", "\(c.base.failed)", "\(c.head.failed)")
-            row("Duration", seconds(c.base.durationMs), seconds(c.head.durationMs))
+        SectionCard(tr("Before → After")) {
+            row(tr("Run"), c.base.startedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .standard).locale(Localization.locale)), c.head.startedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .standard).locale(Localization.locale)))
+            row(tr("Scope"), c.base.title, c.head.title)
+            row(tr("Tests"), "\(c.base.total)", "\(c.head.total)")
+            row(tr("Failed"), "\(c.base.failed)", "\(c.head.failed)")
+            row(tr("Duration"), seconds(c.base.durationMs), seconds(c.head.durationMs))
             if c.base.lineCoverage != nil || c.head.lineCoverage != nil {
-                row("Line coverage", percent(c.base.lineCoverage), percent(c.head.lineCoverage))
+                row(tr("Line coverage"), percent(c.base.lineCoverage), percent(c.head.lineCoverage))
             }
             if c.base.gitSha != nil || c.head.gitSha != nil {
-                row("Commit", (c.base.gitBranch.map { $0 + " @ " } ?? "") + String((c.base.gitSha ?? "—").prefix(10)),
+                row(tr("Commit"), (c.base.gitBranch.map { $0 + " @ " } ?? "") + String((c.base.gitSha ?? "—").prefix(10)),
                     (c.head.gitBranch.map { $0 + " @ " } ?? "") + String((c.head.gitSha ?? "—").prefix(10)))
             }
         }

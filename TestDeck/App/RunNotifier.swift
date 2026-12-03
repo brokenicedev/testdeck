@@ -33,11 +33,11 @@ enum RunNotifier {
         let passed = outcomes.filter { $0.status == .passed }.count
         let failed = outcomes.filter { $0.status == .failed }.count
         let body: String = switch status {
-        case .passed: "✓ \(passed) E2E tests passed"
-        case .failed: "✗ \(failed) failed, \(passed) passed"
-        default: "Cypress could not run: \(run.detail ?? "see the output")"
+        case .passed: tr("✓ {1} E2E tests passed", "\(passed)")
+        case .failed: tr("✗ {1} failed, {2} passed", "\(failed)", "\(passed)")
+        default: tr("Cypress could not run: {1}", "\(run.detail ?? tr("see the output"))")
         }
-        let id = run.id.uuidString, subtitle = "Cypress · " + run.title, sound = status != .passed
+        let id = run.id.uuidString, subtitle = tr("Cypress · ") + run.title, sound = status != .passed
         requestAuthorization {
             let content = UNMutableNotificationContent()
             content.title = project
@@ -53,11 +53,11 @@ enum RunNotifier {
         let passed = run.outcomes.filter { $0.status == .passed }.count
         let failed = run.outcomes.filter { $0.status == .failed }.count
         let body: String = switch status {
-        case .passed: "✓ \(passed) E2E tests passed"
-        case .failed: "✗ \(failed) failed, \(passed) passed"
-        default: "Playwright could not run: \(run.detail ?? "see the output")"
+        case .passed: tr("✓ {1} E2E tests passed", "\(passed)")
+        case .failed: tr("✗ {1} failed, {2} passed", "\(failed)", "\(passed)")
+        default: tr("Playwright could not run: {1}", "\(run.detail ?? tr("see the output"))")
         }
-        let id = run.id.uuidString, subtitle = "Playwright · " + run.title, sound = status != .passed
+        let id = run.id.uuidString, subtitle = tr("Playwright · ") + run.title, sound = status != .passed
         requestAuthorization {
             let content = UNMutableNotificationContent()
             content.title = project
@@ -73,9 +73,9 @@ enum RunNotifier {
         let passed = run.outcomes.filter { $0.status == .passed }.count
         let failed = run.outcomes.filter { $0.status == .failed }.count
         let body: String = switch status {
-        case .passed: "✓ \(passed) tests passed"
-        case .failed: failed == 0 ? "✗ \(run.detail ?? "The run failed")" : "✗ \(failed) failed, \(passed) passed"
-        default: "\(run.framework.displayName) could not run: \(run.detail ?? "see the output")"
+        case .passed: tr("✓ {1} tests passed", "\(passed)")
+        case .failed: failed == 0 ? "✗ \(run.detail ?? "The run failed")" : tr("✗ {1} failed, {2} passed", "\(failed)", "\(passed)")
+        default: tr("{1} could not run: {2}", "\(run.framework.displayName)", "\(run.detail ?? tr("see the output"))")
         }
         let id = run.id.uuidString, subtitle = run.framework.displayName + " · " + run.title, sound = status != .passed
         requestAuthorization {
@@ -92,13 +92,13 @@ enum RunNotifier {
     static func message(for run: TestRunState) -> String? {
         let passed = run.results.count(.passed)
         let failed = run.results.failures.count
-        let time = run.duration.map { " in " + $0.formatted(.units(allowed: [.minutes, .seconds], width: .narrow)) } ?? ""
+        let time = run.duration.map { " in " + $0.formatted(.units(allowed: [.minutes, .seconds], width: .narrow).locale(Localization.locale)) } ?? ""
         switch run.status {
-        case .passed: return "✓ \(passed) passed\(time)"
-        case .failed: return "✗ \(failed) failed, \(passed) passed\(time)"
-        case .runnerError(let code): return "The test runner failed (exit code \(code))"
-        case .timedOut: return "The run timed out"
-        case .couldNotRun(let reason): return "Could not run: \(reason)"
+        case .passed: return tr("✓ {1} passed{2}", "\(passed)", "\(time)")
+        case .failed: return tr("✗ {1} failed, {2} passed{3}", "\(failed)", "\(passed)", "\(time)")
+        case .runnerError(let code): return tr("The test runner failed (exit code {1})", "\(code)")
+        case .timedOut: return tr("The run timed out")
+        case .couldNotRun(let reason): return tr("Could not run: {1}", "\(reason)")
         case .cancelled, .queued, .running: return nil
         }
     }

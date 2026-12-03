@@ -34,7 +34,7 @@ struct RunActivityBanner: View {
                         if let problem = run.coverageProblem {
                             Text(problem).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                         } else if run.collectsCoverage, run.coverage != nil {
-                            Text("Coverage report saved.").font(.caption).foregroundStyle(.secondary)
+                            Text(tr("Coverage report saved.")).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -49,16 +49,16 @@ struct RunActivityBanner: View {
                     Button {
                         Task { await session.stop() }
                     } label: {
-                        Label("Stop", systemImage: "stop.fill")
+                        Label(tr("Stop"), systemImage: "stop.fill")
                     }
                     .buttonStyle(.deckOutline(accent: .red, compact: true))
                 }
-                Button("Show in Tests", action: onShowTests)
+                Button(tr("Show in Tests"), action: onShowTests)
                     .buttonStyle(.deckOutline(compact: true))
                 if !run.isActive {
                     Button { dismissedRunID = run.id } label: { Image(systemName: "xmark") }
                         .buttonStyle(.deckIcon())
-                        .help("Dismiss")
+                        .help(tr("Dismiss"))
                 }
             }
             .padding(.horizontal, DeckMetrics.spacingL)

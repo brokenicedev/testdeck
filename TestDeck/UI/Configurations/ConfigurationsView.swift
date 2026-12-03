@@ -16,25 +16,25 @@ struct ConfigurationsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DeckMetrics.spacingL) {
             HStack(alignment: .firstTextBaseline) {
-                Text("A configuration runs its steps in order: tests, e.g. Unit then Feature, and also Pint, PHPStan or a command, ending with the Quality Gate if you want.")
+                Text(tr("A configuration runs its steps in order: tests, e.g. Unit then Feature, and also Pint, PHPStan or a command, ending with the Quality Gate if you want."))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Button("Import…", action: importFile)
+                Button(tr("Import…"), action: importFile)
                     .buttonStyle(.deckOutline)
                 if !session.configurations.contains(where: { $0.name == RunConfiguration.preCommitName }) {
                     Button {
                         perform { try session.saveConfiguration(session.newPreCommitCheck()) }
                     } label: {
-                        Label("Add Pre-commit Check", systemImage: "checkmark.seal")
+                        Label(tr("Add Pre-commit Check"), systemImage: "checkmark.seal")
                     }
                     .buttonStyle(.deckOutline)
-                    .help("A pipeline with Pint, PHPStan (when the project has them) and all the tests, then the Quality Gate")
+                    .help(tr("A pipeline with Pint, PHPStan (when the project has them) and all the tests, then the Quality Gate"))
                 }
                 Button {
                     editing = RunConfiguration(projectId: session.projectID, name: "", steps: [.init(scope: .all)])
                 } label: {
-                    Label("New Configuration", systemImage: "plus")
+                    Label(tr("New Configuration"), systemImage: "plus")
                 }
                 .buttonStyle(.deckOutline(accent: DeckStyle.accent))
             }
@@ -44,9 +44,9 @@ struct ConfigurationsView: View {
             }
             if session.configurations.isEmpty {
                 ContentUnavailableView {
-                    Label("No run configurations", systemImage: "list.bullet.rectangle")
+                    Label(tr("No run configurations"), systemImage: "list.bullet.rectangle")
                 } description: {
-                    Text("Examples: “Unit + Feature”, “Smoke” (a group), “Billing” (a folder), “Pre-commit”.")
+                    Text(tr("Examples: “Unit + Feature”, “Smoke” (a group), “Billing” (a folder), “Pre-commit”."))
                 }
                 .frame(maxWidth: .infinity, minHeight: 220)
                 .deckCard()
@@ -62,12 +62,12 @@ struct ConfigurationsView: View {
         .sheet(item: $editing) { c in
             ConfigurationEditorSheet(configuration: c, session: session)
         }
-        .confirmationDialog("Delete “\(deleting?.name ?? "")”?",
+        .confirmationDialog(tr("Delete “{1}”?", "\(deleting?.name ?? "")"),
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             presenting: deleting) { c in
-            Button("Delete", role: .destructive) { perform { try session.deleteConfiguration(c) } }
+            Button(tr("Delete"), role: .destructive) { perform { try session.deleteConfiguration(c) } }
         } message: { _ in
-            Text("Runs already in the History are kept.")
+            Text(tr("Runs already in the History are kept."))
         }
     }
 
@@ -79,11 +79,11 @@ struct ConfigurationsView: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = "\(c.name).testdeck.json"
-        panel.message = "The file contains the steps and the profile name: no paths of this Mac, no secrets."
+        panel.message = tr("The file contains the steps and the profile name: no paths of this Mac, no secrets.")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         perform {
             try session.exportConfiguration(c).write(to: url, options: .atomic)
-            appState.show(.success, "Exported “\(c.name)”.")
+            appState.show(.success, tr("Exported “{1}”.", "\(c.name)"))
         }
     }
 
@@ -94,7 +94,7 @@ struct ConfigurationsView: View {
         guard panel.runModal() == .OK else { return }
         perform {
             for url in panel.urls { try session.importConfiguration(try Data(contentsOf: url)) }
-            appState.show(.success, panel.urls.count == 1 ? "Configuration imported." : "\(panel.urls.count) configurations imported.")
+            appState.show(.success, panel.urls.count == 1 ? tr("Configuration imported.") : tr("{1} configurations imported.", "\(panel.urls.count)"))
         }
     }
 }
@@ -109,7 +109,7 @@ private struct ConfigurationCard: View {
     @Environment(AppState.self) private var appState
 
     private var profileName: String {
-        session.profiles.first { $0.id == configuration.profileId }?.name ?? "Default profile (\(session.defaultProfile?.name ?? "none"))"
+        session.profiles.first { $0.id == configuration.profileId }?.name ?? tr("Default profile ({1})", "\(session.defaultProfile?.name ?? tr("none"))")
     }
 
     var body: some View {
@@ -117,15 +117,15 @@ private struct ConfigurationCard: View {
             HStack(alignment: .firstTextBaseline, spacing: DeckMetrics.spacingS) {
                 Image(systemName: "list.bullet.rectangle").foregroundStyle(DeckStyle.accent)
                 Text(configuration.name).font(.headline)
-                HeaderBadge("\(configuration.steps.count) step\(configuration.steps.count == 1 ? "" : "s")", systemImage: "square.stack")
+                HeaderBadge(trCount(configuration.steps.count, one: "{1} step", other: "{1} steps"), systemImage: "square.stack")
                 if configuration.stopOnFailure && configuration.steps.count > 1 {
-                    HeaderBadge("Stops at first failure", systemImage: "hand.raised")
+                    HeaderBadge(tr("Stops at first failure"), systemImage: "hand.raised")
                 }
                 if configuration.collectCoverage {
-                    HeaderBadge("Coverage", systemImage: "chart.bar.doc.horizontal")
+                    HeaderBadge(tr("Coverage"), systemImage: "chart.bar.doc.horizontal")
                 }
                 if configuration.applyGate {
-                    HeaderBadge("Quality Gate", systemImage: "checkmark.seal")
+                    HeaderBadge(tr("Quality Gate"), systemImage: "checkmark.seal")
                 }
                 Spacer()
                 Button {
@@ -138,18 +138,18 @@ private struct ConfigurationCard: View {
                         }
                     }
                 } label: {
-                    Label("Run", systemImage: "play.fill")
+                    Label(tr("Run"), systemImage: "play.fill")
                 }
                 .buttonStyle(.deckOutline(accent: .green, compact: true))
                 .disabled(session.isRunning || session.pipelineRun?.isActive == true || (session.defaultProfile == nil && configuration.profileId == nil)
                           || (configuration.steps.contains { $0.kind == .tests } && session.catalog?.runner == nil))
-                Button("Edit…", action: onEdit)
+                Button(tr("Edit…"), action: onEdit)
                     .buttonStyle(.deckOutline(compact: true))
                 Menu {
-                    Button("Duplicate", action: onDuplicate)
-                    Button("Export…", action: onExport)
+                    Button(tr("Duplicate"), action: onDuplicate)
+                    Button(tr("Export…"), action: onExport)
                     Divider()
-                    Button("Delete…", role: .destructive, action: onDelete)
+                    Button(tr("Delete…"), role: .destructive, action: onDelete)
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -185,12 +185,12 @@ private struct ConfigurationCard: View {
                     Image(systemName: "checkmark.seal")
                         .frame(width: 20, height: 20)
                         .foregroundStyle(DeckStyle.accent)
-                    Text("Quality Gate").foregroundStyle(.secondary)
+                    Text(tr("Quality Gate")).foregroundStyle(.secondary)
                     Spacer()
                 }
                 .detailRow()
             }
-            InfoRow(title: "Environment", value: profileName)
+            InfoRow(title: tr("Environment"), value: profileName)
         }
         .deckCard()
     }
@@ -231,21 +231,21 @@ struct ConfigurationEditorSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(configuration.id == nil ? "New Run Configuration" : "Edit Run Configuration")
+            Text(configuration.id == nil ? tr("New Run Configuration") : tr("Edit Run Configuration"))
                 .font(.headline)
                 .padding([.horizontal, .top], 20)
             Form {
                 Section {
-                    TextField("Name", text: $configuration.name, prompt: Text("e.g. Unit + Feature"))
+                    TextField(tr("Name"), text: $configuration.name, prompt: Text(tr("e.g. Unit + Feature")))
                     // Non-optional tags (see DESIGN_SYSTEM.md §5b): -1 means "the default profile".
-                    Picker("Environment", selection: Binding(get: { configuration.profileId ?? -1 },
+                    Picker(tr("Environment"), selection: Binding(get: { configuration.profileId ?? -1 },
                                                              set: { configuration.profileId = $0 == -1 ? nil : $0 })) {
-                        Text("Default profile (\(session.defaultProfile?.name ?? "none"))").tag(Int64(-1))
+                        Text(tr("Default profile ({1})", "\(session.defaultProfile?.name ?? tr("none"))")).tag(Int64(-1))
                         ForEach(session.profiles) { p in Text(p.name).tag(p.id ?? -2) }
                     }
-                    Toggle("Stop at the first failing step", isOn: $configuration.stopOnFailure)
-                    Toggle("Collect code coverage", isOn: $configuration.collectCoverage)
-                    Toggle("Finish with the Quality Gate", isOn: $configuration.applyGate)
+                    Toggle(tr("Stop at the first failing step"), isOn: $configuration.stopOnFailure)
+                    Toggle(tr("Collect code coverage"), isOn: $configuration.collectCoverage)
+                    Toggle(tr("Finish with the Quality Gate"), isOn: $configuration.applyGate)
                 }
                 Section {
                     ForEach($configuration.steps) { $step in
@@ -256,19 +256,19 @@ struct ConfigurationEditorSheet: View {
                                    remove: { configuration.steps.removeAll { $0.id == step.id } })
                     }
                     Menu {
-                        Button("Tests") { configuration.steps.append(.init(scope: .all)) }
-                        Button("Code style (Pint)") { configuration.steps.append(.init(kind: .pint)) }
-                        Button("Static analysis (PHPStan)") { configuration.steps.append(.init(kind: .phpstan)) }
-                        Button("JavaScript tests (\(session.jsUnit?.framework.displayName ?? "Vitest / Jest"))") { configuration.steps.append(.init(kind: .jsTests)) }
-                        Button("Command") { configuration.steps.append(.init(kind: .command, command: "")) }
+                        Button(tr("Tests")) { configuration.steps.append(.init(scope: .all)) }
+                        Button(tr("Code style (Pint)")) { configuration.steps.append(.init(kind: .pint)) }
+                        Button(tr("Static analysis (PHPStan)")) { configuration.steps.append(.init(kind: .phpstan)) }
+                        Button(tr("JavaScript tests ({1})", "\(session.jsUnit?.framework.displayName ?? "Vitest / Jest")")) { configuration.steps.append(.init(kind: .jsTests)) }
+                        Button(tr("Command")) { configuration.steps.append(.init(kind: .command, command: "")) }
                     } label: {
-                        Label("Add Step", systemImage: "plus")
+                        Label(tr("Add Step"), systemImage: "plus")
                     }
                     .fixedSize()
                 } header: {
-                    Text("Steps, in order")
+                    Text(tr("Steps, in order"))
                 } footer: {
-                    Text("Test steps run the project's test runner; extra arguments are passed as they are, e.g. --stop-on-failure. Pint only checks (it never rewrites files), PHPStan only reads the code. JavaScript tests run Vitest or Jest on this Mac. Commands run in the project folder on this Mac, e.g. npm run build.")
+                    Text(tr("Test steps run the project's test runner; extra arguments are passed as they are, e.g. --stop-on-failure. Pint only checks (it never rewrites files), PHPStan only reads the code. JavaScript tests run Vitest or Jest on this Mac. Commands run in the project folder on this Mac, e.g. npm run build."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -279,9 +279,9 @@ struct ConfigurationEditorSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
+                Button(tr("Cancel"), role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Save") {
+                Button(tr("Save")) {
                     do {
                         try session.saveConfiguration(configuration)
                         dismiss()
@@ -314,6 +314,15 @@ private struct StepEditor: View {
 
     enum Kind: String, CaseIterable {
         case all = "All tests", suite = "Suite", path = "Folder or file", group = "Group", tests = "Selected tests"
+        var title: String {
+            switch self {
+            case .all: tr("All tests")
+            case .suite: tr("Suite")
+            case .path: tr("Folder or file")
+            case .group: tr("Group")
+            case .tests: tr("Selected tests")
+            }
+        }
     }
 
     private var kind: Binding<Kind> {
@@ -339,51 +348,51 @@ private struct StepEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DeckMetrics.spacingS) {
             HStack {
-                Text("Step \(index + 1)").font(.subheadline.weight(.semibold))
+                Text(tr("Step {1}", "\(index + 1)")).font(.subheadline.weight(.semibold))
                 Spacer()
                 Button { move(-1) } label: { Image(systemName: "arrow.up") }
-                    .buttonStyle(.borderless).disabled(index == 0).help("Move up")
+                    .buttonStyle(.borderless).disabled(index == 0).help(tr("Move up"))
                 Button { move(1) } label: { Image(systemName: "arrow.down") }
-                    .buttonStyle(.borderless).disabled(index == count - 1).help("Move down")
+                    .buttonStyle(.borderless).disabled(index == count - 1).help(tr("Move down"))
                 Button(role: .destructive, action: remove) { Image(systemName: "trash") }
-                    .buttonStyle(.borderless).disabled(count == 1).help("Remove step")
+                    .buttonStyle(.borderless).disabled(count == 1).help(tr("Remove step"))
             }
-            Picker("Type", selection: $step.kind) {
-                Text("Tests").tag(RunConfiguration.Step.Kind.tests)
-                Text("Code style (Pint)").tag(RunConfiguration.Step.Kind.pint)
-                Text("Static analysis (PHPStan)").tag(RunConfiguration.Step.Kind.phpstan)
-                Text("JavaScript tests").tag(RunConfiguration.Step.Kind.jsTests)
-                Text("Command").tag(RunConfiguration.Step.Kind.command)
+            Picker(tr("Type"), selection: $step.kind) {
+                Text(tr("Tests")).tag(RunConfiguration.Step.Kind.tests)
+                Text(tr("Code style (Pint)")).tag(RunConfiguration.Step.Kind.pint)
+                Text(tr("Static analysis (PHPStan)")).tag(RunConfiguration.Step.Kind.phpstan)
+                Text(tr("JavaScript tests")).tag(RunConfiguration.Step.Kind.jsTests)
+                Text(tr("Command")).tag(RunConfiguration.Step.Kind.command)
             }
             switch step.kind {
             case .tests:
-                Picker("Run", selection: kind) {
+                Picker(tr("Run"), selection: kind) {
                     ForEach(Kind.allCases, id: \.self) { k in
-                        if k != .tests || kind.wrappedValue == .tests { Text(k.rawValue).tag(k) }
+                        if k != .tests || kind.wrappedValue == .tests { Text(k.title).tag(k) }
                     }
                 }
                 scopeValue
-                TextField("Label", text: Binding(get: { step.name ?? "" }, set: { step.name = $0.isEmpty ? nil : $0 }),
+                TextField(tr("Label"), text: Binding(get: { step.name ?? "" }, set: { step.name = $0.isEmpty ? nil : $0 }),
                           prompt: Text(step.scope.title))
-                TextField("Extra arguments", text: Binding(get: { step.extraArguments.joined(separator: " ") },
+                TextField(tr("Extra arguments"), text: Binding(get: { step.extraArguments.joined(separator: " ") },
                                                            set: { step.extraArguments = $0.split(separator: " ").map(String.init) }),
-                          prompt: Text("e.g. --stop-on-failure"))
+                          prompt: Text(tr("e.g. --stop-on-failure")))
                     .font(.body.monospaced())
             case .command:
-                TextField("Command", text: Binding(get: { step.command ?? "" }, set: { step.command = $0 }),
-                          prompt: Text("e.g. npm run build"))
+                TextField(tr("Command"), text: Binding(get: { step.command ?? "" }, set: { step.command = $0 }),
+                          prompt: Text(tr("e.g. npm run build")))
                     .font(.body.monospaced())
-                TextField("Label", text: Binding(get: { step.name ?? "" }, set: { step.name = $0.isEmpty ? nil : $0 }),
-                          prompt: Text("Shown instead of the command"))
+                TextField(tr("Label"), text: Binding(get: { step.name ?? "" }, set: { step.name = $0.isEmpty ? nil : $0 }),
+                          prompt: Text(tr("Shown instead of the command")))
             case .pint:
-                if !session.hasPint { Text("Pint is not installed: the step will be skipped.").font(.caption).foregroundStyle(.orange) }
+                if !session.hasPint { Text(tr("Pint is not installed: the step will be skipped.")).font(.caption).foregroundStyle(.orange) }
             case .phpstan:
-                if !session.hasPHPStan { Text("PHPStan is not installed: the step will be skipped.").font(.caption).foregroundStyle(.orange) }
+                if !session.hasPHPStan { Text(tr("PHPStan is not installed: the step will be skipped.")).font(.caption).foregroundStyle(.orange) }
             case .jsTests:
                 if let js = session.jsUnit {
-                    Text("Every \(js.framework.displayName) test, on this Mac.").font(.caption).foregroundStyle(.secondary)
+                    Text(tr("Every {1} test, on this Mac.", "\(js.framework.displayName)")).font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Text("The project has no Vitest or Jest: the step will be skipped.").font(.caption).foregroundStyle(.orange)
+                    Text(tr("The project has no Vitest or Jest: the step will be skipped.")).font(.caption).foregroundStyle(.orange)
                 }
             }
         }
@@ -394,28 +403,28 @@ private struct StepEditor: View {
     private var scopeValue: some View {
         switch step.scope {
         case .suite(let name):
-            Picker("Suite", selection: Binding(get: { name }, set: { step.scope = .suite($0) })) {
+            Picker(tr("Suite"), selection: Binding(get: { name }, set: { step.scope = .suite($0) })) {
                 ForEach(session.catalog?.suites ?? []) { Text($0.name).tag($0.name) }
                 if !(session.catalog?.suites.contains { $0.name == name } ?? false) { Text(name.isEmpty ? "—" : name).tag(name) }
             }
         case .path(let path):
             HStack {
-                TextField("Path", text: Binding(get: { path }, set: { step.scope = .path($0) }), prompt: Text("tests/Feature/Billing"))
+                TextField(tr("Path"), text: Binding(get: { path }, set: { step.scope = .path($0) }), prompt: Text("tests/Feature/Billing"))
                     .font(.body.monospaced())
-                Button("Choose…") { choosePath() }
+                Button(tr("Choose…")) { choosePath() }
             }
         case .group(let name):
             let groups = session.catalog?.allGroups ?? []
             if groups.isEmpty {
-                TextField("Group", text: Binding(get: { name }, set: { step.scope = .group($0) }))
+                TextField(tr("Group"), text: Binding(get: { name }, set: { step.scope = .group($0) }))
             } else {
-                Picker("Group", selection: Binding(get: { name }, set: { step.scope = .group($0) })) {
+                Picker(tr("Group"), selection: Binding(get: { name }, set: { step.scope = .group($0) })) {
                     ForEach(groups, id: \.self) { Text($0).tag($0) }
                     if !groups.contains(name) { Text(name.isEmpty ? "—" : name).tag(name) }
                 }
             }
         case .tests(let tests):
-            LabeledContent("Tests", value: tests.isEmpty ? "None" : "\(tests.count): \(tests.prefix(3).map(\.name).joined(separator: ", "))\(tests.count > 3 ? "…" : "")")
+            LabeledContent(tr("Tests"), value: tests.isEmpty ? tr("None") : "\(tests.count): \(tests.prefix(3).map(\.name).joined(separator: ", "))\(tests.count > 3 ? "…" : "")")
         case .all:
             EmptyView()
         }

@@ -34,18 +34,18 @@ struct PHPStanView: View {
                 Button {
                     analyse()
                 } label: {
-                    Label("Analyse", systemImage: "play.fill").frame(minWidth: 96)
+                    Label(tr("Analyse"), systemImage: "play.fill").frame(minWidth: 96)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.green)
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(!session.hasPHPStan || config == nil || session.defaultProfile == nil || session.phpstanRun?.isActive == true)
-                .help("Run PHPStan on the paths of \(config?.file ?? "phpstan.neon"): reads the code, changes nothing (⌘R)")
+                .help(tr("Run PHPStan on the paths of {1}: reads the code, changes nothing (⌘R)", "\(config?.file ?? "phpstan.neon")"))
 
                 Button {
                     Task { await session.stopPHPStan() }
                 } label: {
-                    Label("Stop", systemImage: "stop.fill")
+                    Label(tr("Stop"), systemImage: "stop.fill")
                 }
                 .buttonStyle(.deckOutline(accent: .red))
                 .keyboardShortcut(".", modifiers: .command)
@@ -67,16 +67,16 @@ struct PHPStanView: View {
 
     private func configBadge(_ config: PHPStanConfig) -> some View {
         VStack(alignment: .trailing, spacing: 1) {
-            Text("Level \(config.level ?? "not set")").font(.callout.weight(.semibold))
+            Text(tr("Level {1}", "\(config.level ?? tr("not set"))")).font(.callout.weight(.semibold))
             Text(baselineText(config)).font(.caption).foregroundStyle(.secondary)
         }
         .help("\(config.file)\(config.paths.isEmpty ? "" : " · paths: " + config.paths.joined(separator: ", "))")
     }
 
     private func baselineText(_ config: PHPStanConfig) -> String {
-        guard !config.baselines.isEmpty else { return "No baseline" }
-        guard let n = config.baselineErrors else { return "Baseline" }
-        return n == 1 ? "Baseline: 1 error ignored" : "Baseline: \(n) errors ignored"
+        guard !config.baselines.isEmpty else { return tr("No baseline") }
+        guard let n = config.baselineErrors else { return tr("Baseline") }
+        return n == 1 ? tr("Baseline: 1 error ignored") : tr("Baseline: {1} errors ignored", "\(n)")
     }
 
     @ViewBuilder
@@ -84,7 +84,7 @@ struct PHPStanView: View {
         if let run = session.phpstanRun, run.isActive {
             HStack(spacing: DeckMetrics.spacingS) {
                 ProgressView().controlSize(.small)
-                Text(run.phase == .queued ? "Waiting for the current run…" : "Analysing…").font(.body.weight(.semibold))
+                Text(run.phase == .queued ? tr("Waiting for the current run…") : tr("Analysing…")).font(.body.weight(.semibold))
             }
         } else if let run = session.phpstanRun, let problem = run.problem {
             Label(problem, systemImage: "xmark.octagon.fill")
@@ -95,20 +95,20 @@ struct PHPStanView: View {
             HStack(spacing: DeckMetrics.spacingS) {
                 if current.report.isClean {
                     Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
-                    Text("No errors").font(.body.weight(.semibold))
+                    Text(tr("No errors")).font(.body.weight(.semibold))
                 } else {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     Text(summary(current.report)).font(.body.weight(.semibold))
                 }
                 if let c = current.report.comparison { comparisonChips(c) }
-                Text("\(current.date.formatted(.relative(presentation: .named)))\(current.profile.map { " · \($0)" } ?? "")")
+                Text("\(current.date.formatted(.relative(presentation: .named).locale(Localization.locale)))\(current.profile.map { " · \($0)" } ?? "")")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         } else {
             VStack(alignment: .leading, spacing: 1) {
-                Text("Not analysed yet").font(.body.weight(.semibold))
-                Text(session.defaultProfile.map { "PHPStan runs with \($0.name)" } ?? "Create an execution profile in Environments")
+                Text(tr("Not analysed yet")).font(.body.weight(.semibold))
+                Text(session.defaultProfile.map { tr("PHPStan runs with {1}", "\($0.name)") } ?? tr("Create an execution profile in Environments"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -117,10 +117,10 @@ struct PHPStanView: View {
 
     private func comparisonChips(_ c: PHPStanReport.Comparison) -> some View {
         HStack(spacing: 4) {
-            chip(c.newCount == 0 ? "No new" : "+\(c.newCount) new", tint: c.newCount == 0 ? .secondary : .red)
-            if !c.fixed.isEmpty { chip("\(c.fixed.count) fixed", tint: .green) }
+            chip(c.newCount == 0 ? tr("No new") : tr("+{1} new", "\(c.newCount)"), tint: c.newCount == 0 ? .secondary : .red)
+            if !c.fixed.isEmpty { chip(tr("{1} fixed", "\(c.fixed.count)"), tint: .green) }
         }
-        .help("Compared with the analysis of \(c.previousRunAt.formatted(date: .abbreviated, time: .shortened))")
+        .help(tr("Compared with the analysis of {1}", "\(c.previousRunAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localization.locale)))"))
     }
 
     private func chip(_ text: String, tint: Color) -> some View {
@@ -135,8 +135,8 @@ struct PHPStanView: View {
     private func summary(_ report: PHPStanReport) -> String {
         var parts: [String] = []
         let n = report.issues.count, f = report.files.count
-        if n > 0 { parts.append("\(n) error\(n == 1 ? "" : "s") in \(f) file\(f == 1 ? "" : "s")") }
-        if !report.generalErrors.isEmpty { parts.append("\(report.generalErrors.count) general") }
+        if n > 0 { parts.append(trCount(n, one: "{1} error", other: "{1} errors") + " " + trCount(f, one: "in {1} file", other: "in {1} files")) }
+        if !report.generalErrors.isEmpty { parts.append(tr("{1} general", "\(report.generalErrors.count)")) }
         return parts.joined(separator: " · ")
     }
 
@@ -148,22 +148,22 @@ struct PHPStanView: View {
     private var content: some View {
         if !session.hasPHPStan {
             VStack(alignment: .leading, spacing: DeckMetrics.spacingM) {
-                EmptyStateCard(symbol: "magnifyingglass.circle", tint: .secondary, title: "PHPStan is not installed",
-                               message: "On Laravel install Larastan (PHPStan with the Laravel rules), add a phpstan.neon, then rescan the project. TestDeck never runs this command on its own.")
+                EmptyStateCard(symbol: "magnifyingglass.circle", tint: .secondary, title: tr("PHPStan is not installed"),
+                               message: tr("On Laravel install Larastan (PHPStan with the Laravel rules), add a phpstan.neon, then rescan the project. TestDeck never runs this command on its own."))
                 CommandLine("composer require --dev larastan/larastan")
             }
         } else if config == nil {
             VStack(alignment: .leading, spacing: DeckMetrics.spacingM) {
-                EmptyStateCard(symbol: "doc.badge.gearshape", tint: .orange, title: "No phpstan.neon",
-                               message: "PHPStan needs a configuration with the paths to analyse and the level (0 is the most lenient, 10 the strictest). Create phpstan.neon in the project root, for example:")
+                EmptyStateCard(symbol: "doc.badge.gearshape", tint: .orange, title: tr("No phpstan.neon"),
+                               message: tr("PHPStan needs a configuration with the paths to analyse and the level (0 is the most lenient, 10 the strictest). Create phpstan.neon in the project root, for example:"))
                 CommandLine(Self.exampleConfig(larastan: session.report?.framework(.larastan) != nil))
             }
         } else if let report, report.isClean, report.comparison?.fixed.isEmpty ?? true {
-            EmptyStateCard(symbol: "checkmark.seal", tint: .green, title: "No errors",
-                           message: "PHPStan found nothing at level \(report.config?.level ?? config?.level ?? "?")\(baselineSuffix(report)).")
+            EmptyStateCard(symbol: "checkmark.seal", tint: .green, title: tr("No errors"),
+                           message: tr("PHPStan found nothing at level {1}{2}.", "\(report.config?.level ?? config?.level ?? "?")", "\(baselineSuffix(report))"))
         } else if report == nil {
-            EmptyStateCard(symbol: "magnifyingglass.circle", tint: DeckStyle.accent, title: "Analyse the code",
-                           message: "PHPStan reads the code without running it and finds bugs: wrong types, undefined methods and properties, dead code. Each analysis is compared with the previous one, so you see which errors are new.")
+            EmptyStateCard(symbol: "magnifyingglass.circle", tint: DeckStyle.accent, title: tr("Analyse the code"),
+                           message: tr("PHPStan reads the code without running it and finds bugs: wrong types, undefined methods and properties, dead code. Each analysis is compared with the previous one, so you see which errors are new."))
         } else if let report {
             HStack(alignment: .top, spacing: DeckMetrics.spacingL) {
                 fileList(report).frame(width: 340)
@@ -175,7 +175,7 @@ struct PHPStanView: View {
 
     private func baselineSuffix(_ report: PHPStanReport) -> String {
         guard let n = report.config?.baselineErrors, n > 0 else { return "" }
-        return " (\(n) known error\(n == 1 ? "" : "s") ignored by the baseline)"
+        return " (" + trCount(n, one: "{1} known error ignored by the baseline", other: "{1} known errors ignored by the baseline") + ")"
     }
 
     static func exampleConfig(larastan: Bool) -> String {
@@ -199,28 +199,28 @@ struct PHPStanView: View {
         let fixed = report.comparison?.fixed ?? []
         return VStack(alignment: .leading, spacing: DeckMetrics.spacingS) {
             HStack {
-                FilterField("Filter files, messages, identifiers", text: $search)
+                FilterField(tr("Filter files, messages, identifiers"), text: $search)
                 if report.comparison != nil {
-                    Toggle("New only", isOn: $onlyNew).toggleStyle(.checkbox)
+                    Toggle(tr("New only"), isOn: $onlyNew).toggleStyle(.checkbox)
                 }
             }
             List(selection: $selection) {
                 if !report.generalErrors.isEmpty {
-                    Section("General") {
-                        Label("\(report.generalErrors.count) error\(report.generalErrors.count == 1 ? "" : "s") not tied to a file",
+                    Section(tr("General")) {
+                        Label(trCount(report.generalErrors.count, one: "{1} error not tied to a file", other: "{1} errors not tied to a file"),
                               systemImage: "xmark.octagon.fill")
                             .foregroundStyle(.red)
                             .tag(Self.generalID)
                     }
                 }
-                Section(files.count == 1 ? "1 file" : "\(files.count) files") {
+                Section(files.count == 1 ? tr("1 file") : tr("{1} files", "\(files.count)")) {
                     ForEach(files, id: \.self) { path in
                         PHPStanFileRow(path: path, issues: byFile[path] ?? []).tag(path)
                     }
                 }
                 if !fixed.isEmpty, !onlyNew {
-                    Section("Since the previous analysis") {
-                        Label("\(fixed.count) error\(fixed.count == 1 ? "" : "s") fixed", systemImage: "checkmark.circle.fill")
+                    Section(tr("Since the previous analysis")) {
+                        Label(trCount(fixed.count, one: "{1} error fixed", other: "{1} errors fixed"), systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                             .tag(Self.fixedID)
                     }
@@ -243,7 +243,7 @@ struct PHPStanView: View {
     private func detail(_ report: PHPStanReport) -> some View {
         if selection == Self.generalID {
             VStack(alignment: .leading, spacing: DeckMetrics.spacingM) {
-                Text("Errors not tied to a file").font(.headline)
+                Text(tr("Errors not tied to a file")).font(.headline)
                 ForEach(Array(report.generalErrors.enumerated()), id: \.offset) { _, e in
                     NoticeBanner(tone: .error, message: e)
                 }
@@ -251,7 +251,7 @@ struct PHPStanView: View {
             }
         } else if selection == Self.fixedID, let fixed = report.comparison?.fixed {
             VStack(alignment: .leading, spacing: DeckMetrics.spacingM) {
-                Text("Fixed since the previous analysis").font(.headline)
+                Text(tr("Fixed since the previous analysis")).font(.headline)
                 ScrollView {
                     VStack(alignment: .leading, spacing: DeckMetrics.spacingS) {
                         ForEach(fixed) { issue in
@@ -272,8 +272,8 @@ struct PHPStanView: View {
                 }
             }
         } else {
-            EmptyStateCard(symbol: "doc.text.magnifyingglass", tint: .secondary, title: "Select a file",
-                           message: "Its errors appear here; click a line number to open the editor there.")
+            EmptyStateCard(symbol: "doc.text.magnifyingglass", tint: .secondary, title: tr("Select a file"),
+                           message: tr("Its errors appear here; click a line number to open the editor there."))
         }
     }
 
@@ -315,7 +315,7 @@ private struct PHPStanFileRow: View {
                 Text("+\(newCount)")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.red)
-                    .help("\(newCount) new since the previous analysis")
+                    .help(tr("{1} new since the previous analysis", "\(newCount)"))
             }
             Text("\(issues.count)")
                 .font(.caption.monospacedDigit().weight(.semibold))
@@ -339,7 +339,7 @@ private struct IssueCard: View {
                     .frame(minWidth: 36, alignment: .trailing)
             }
             .buttonStyle(.link)
-            .help(issue.line.map { "Open at line \($0)" } ?? "Open the file")
+            .help(issue.line.map { tr("Open at line {1}", "\($0)") } ?? tr("Open the file"))
 
             VStack(alignment: .leading, spacing: 4) {
                 if showPath {
@@ -358,8 +358,8 @@ private struct IssueCard: View {
                         Text("NEW").font(.caption2.weight(.bold)).foregroundStyle(.red)
                     }
                     if !issue.ignorable {
-                        Text("Cannot be ignored").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                            .help("A baseline or ignoreErrors cannot hide this error (e.g. a syntax error)")
+                        Text(tr("Cannot be ignored")).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                            .help(tr("A baseline or ignoreErrors cannot hide this error (e.g. a syntax error)"))
                     }
                 }
                 if let tip = issue.tip {
@@ -370,7 +370,7 @@ private struct IssueCard: View {
             Spacer(minLength: 0)
             if let id = issue.identifier, let url = URL(string: "https://phpstan.org/error-identifiers/\(id)") {
                 Link(destination: url) { Image(systemName: "questionmark.circle") }
-                    .help("What \(id) means (phpstan.org)")
+                    .help(tr("What {1} means (phpstan.org)", "\(id)"))
             }
         }
         .padding(DeckMetrics.spacingM)

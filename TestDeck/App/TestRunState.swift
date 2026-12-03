@@ -126,14 +126,14 @@ final class TestRunState: Identifiable {
 extension RunOutputCollector.Status {
     var title: String {
         switch self {
-        case .queued(let p): "Queued (\(p))"
-        case .running: "Running"
-        case .passed: "Passed"
-        case .failed: "Failed"
-        case .runnerError(let c): "Runner error (exit \(c))"
-        case .cancelled: "Stopped"
-        case .timedOut: "Timed out"
-        case .couldNotRun: "Could not run"
+        case .queued(let p): tr("Queued ({1})", "\(p)")
+        case .running: tr("Running")
+        case .passed: tr("Passed")
+        case .failed: tr("Failed")
+        case .runnerError(let c): tr("Runner error (exit {1})", "\(c)")
+        case .cancelled: tr("Stopped")
+        case .timedOut: tr("Timed out")
+        case .couldNotRun: tr("Could not run")
         }
     }
 }

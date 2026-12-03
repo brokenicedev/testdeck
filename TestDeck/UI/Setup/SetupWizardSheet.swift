@@ -54,15 +54,15 @@ struct SetupWizardSheet: View {
         HStack(spacing: DeckMetrics.spacingM) {
             Image(systemName: "wand.and.stars").font(.title2).foregroundStyle(DeckStyle.accent)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Configuration Wizard").font(.title3.weight(.semibold))
-                Text("Nothing in \(project.name) changes before you confirm the reviewed plan.")
+                Text(tr("Configuration Wizard")).font(.title3.weight(.semibold))
+                Text(tr("Nothing in {1} changes before you confirm the reviewed plan.", "\(project.name)"))
                     .font(.callout).foregroundStyle(.secondary)
             }
             Spacer()
             HStack(spacing: 6) {
-                stepDot("Choose", .choose)
-                stepDot("Review", .review)
-                stepDot("Apply", .apply)
+                stepDot(tr("Choose"), .choose)
+                stepDot(tr("Review"), .review)
+                stepDot(tr("Apply"), .apply)
             }
         }
         .padding(20)
@@ -80,22 +80,22 @@ struct SetupWizardSheet: View {
     private var footer: some View {
         HStack {
             if let profile = session.defaultProfile {
-                Label("Commands run with \(profile.name)", systemImage: profile.kind.usesDocker ? "shippingbox" : "terminal")
+                Label(tr("Commands run with {1}", "\(profile.name)"), systemImage: profile.kind.usesDocker ? "shippingbox" : "terminal")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             switch phase {
             case .choose:
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Review Changes") {
+                Button(tr("Cancel"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(tr("Review Changes")) {
                     if let report { plan = SetupPlanner.plan(for: report, root: project.url, options: options) }
                     phase = .review
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(report == nil)
             case .review:
-                Button("Back") { phase = .choose }
-                Button("Apply \(plan.filter { if case .manual = $0.kind { false } else { true } }.count) Changes") {
+                Button(tr("Back")) { phase = .choose }
+                Button(tr("Apply {1} Changes", "\(plan.filter { if case .manual = $0.kind { false } else { true } }.count)")) {
                     phase = .apply
                     Task { await applyPlan() }
                 }
@@ -104,9 +104,9 @@ struct SetupWizardSheet: View {
                 .disabled(plan.isEmpty)
             case .apply:
                 if let backupFolder {
-                    Button("Show Backups") { NSWorkspace.shared.activateFileViewerSelecting([backupFolder]) }
+                    Button(tr("Show Backups")) { NSWorkspace.shared.activateFileViewerSelecting([backupFolder]) }
                 }
-                Button(finished ? "Done" : "Close") { dismiss() }
+                Button(finished ? tr("Done") : tr("Close")) { dismiss() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(isApplying)
             }
@@ -123,8 +123,8 @@ struct SetupWizardSheet: View {
             }
             cypressSection
             if report?.php != nil {
-                Section("Check") {
-                    Toggle("Add a diagnostic test and run it at the end", isOn: $options.diagnosticTest)
+                Section(tr("Check")) {
+                    Toggle(tr("Add a diagnostic test and run it at the end"), isOn: $options.diagnosticTest)
                 }
             }
         }
@@ -133,49 +133,49 @@ struct SetupWizardSheet: View {
 
     @ViewBuilder
     private var phpSections: some View {
-            Section("Test framework") {
+            Section(tr("Test framework")) {
                 if hasRunner {
-                    LabeledContent("Installed", value: [report?.framework(.pest).map { "Pest \($0.installedVersion ?? "")" },
-                                                        report?.framework(.phpunit).map { "PHPUnit \($0.installedVersion ?? "")" }]
+                    LabeledContent(tr("Installed"), value: [report?.framework(.pest).map { tr("Pest {1}", "\($0.installedVersion ?? "")") },
+                                                        report?.framework(.phpunit).map { tr("PHPUnit {1}", "\($0.installedVersion ?? "")") }]
                         .compactMap { $0 }.joined(separator: " · "))
                 } else {
                     // Non-optional tags (DESIGN_SYSTEM.md §5b).
-                    Picker("Install", selection: Binding(get: { options.installFramework?.rawValue ?? "none" },
+                    Picker(tr("Install"), selection: Binding(get: { options.installFramework?.rawValue ?? "none" },
                                                          set: { options.installFramework = SetupOptions.Framework(rawValue: $0) })) {
-                        Text("Nothing").tag("none")
-                        Text("Pest (recommended for Laravel)").tag("pest")
+                        Text(tr("Nothing")).tag("none")
+                        Text(tr("Pest (recommended for Laravel)")).tag("pest")
                         Text("PHPUnit").tag("phpunit")
                     }
-                    Text("Composer chooses the version compatible with the project's PHP. Run the wizard again afterwards to configure the test database.")
+                    Text(tr("Composer chooses the version compatible with the project's PHP. Run the wizard again afterwards to configure the test database."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
             if report?.isLaravel == true, report?.phpunit != nil {
                 Section {
                     if let db = report?.testDatabase {
-                        LabeledContent("Now", value: [db.connection?.value, db.database?.value, db.host?.value].compactMap { $0 }.joined(separator: " · "))
+                        LabeledContent(tr("Now"), value: [db.connection?.value, db.database?.value, db.host?.value].compactMap { $0 }.joined(separator: " · "))
                     }
-                    Picker("Use", selection: $options.database) {
-                        Text("Keep as it is").tag(SetupOptions.Database.keep)
-                        Text("SQLite in memory").tag(SetupOptions.Database.sqliteMemory)
-                        Text("A dedicated database").tag(SetupOptions.Database.dedicated)
+                    Picker(tr("Use"), selection: $options.database) {
+                        Text(tr("Keep as it is")).tag(SetupOptions.Database.keep)
+                        Text(tr("SQLite in memory")).tag(SetupOptions.Database.sqliteMemory)
+                        Text(tr("A dedicated database")).tag(SetupOptions.Database.dedicated)
                     }
                     if options.database == .dedicated {
-                        TextField("Database name", text: $options.dedicatedName)
+                        TextField(tr("Database name"), text: $options.dedicatedName)
                     }
                 } header: {
-                    Text("Test database")
+                    Text(tr("Test database"))
                 } footer: {
-                    Text("Set in phpunit.xml, so it never depends on your development .env. SQLite in memory needs the pdo_sqlite extension and migrations that work on SQLite.")
+                    Text(tr("Set in phpunit.xml, so it never depends on your development .env. SQLite in memory needs the pdo_sqlite extension and migrations that work on SQLite."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
             if let config = report?.phpunit {
-                Section("Code coverage") {
+                Section(tr("Code coverage")) {
                     if config.sourceIncludes.isEmpty {
-                        Toggle("Measure the \(report?.isLaravel == true ? "app" : "src") folder (adds <source> to \(config.file))", isOn: $options.addCoverageSource)
+                        Toggle(tr("Measure the {1} folder (adds <source> to {2})", "\(report?.isLaravel == true ? "app" : "src")", "\(config.file)"), isOn: $options.addCoverageSource)
                     } else {
-                        LabeledContent("Measured", value: config.sourceIncludes.joined(separator: ", "))
+                        LabeledContent(tr("Measured"), value: config.sourceIncludes.joined(separator: ", "))
                     }
                     coverageDriverRow
                 }
@@ -187,31 +187,31 @@ struct SetupWizardSheet: View {
         let manager = report?.node?.packageManager ?? .npm
         Section {
             if let cypress = report?.framework(.cypress) {
-                LabeledContent("Declared", value: "Cypress \(cypress.installedVersion ?? cypress.constraint ?? "")")
+                LabeledContent(tr("Declared"), value: tr("Cypress {1}", "\(cypress.installedVersion ?? cypress.constraint ?? "")"))
                 if cypress.binaryPresent {
-                    Text("Cypress is installed: its specs are in the Tests page.").font(.caption).foregroundStyle(.secondary)
+                    Text(tr("Cypress is installed: its specs are in the Tests page.")).font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Toggle("Install the JavaScript dependencies (\(manager.installCommand))", isOn: $options.installNodeDependencies)
+                    Toggle(tr("Install the JavaScript dependencies ({1})", "\(manager.installCommand)"), isOn: $options.installNodeDependencies)
                 }
             } else {
-                Toggle("Set up Cypress", isOn: $options.installCypress)
+                Toggle(tr("Set up Cypress"), isOn: $options.installCypress)
                 if options.installCypress {
-                    TextField("App address (baseUrl)", text: $options.cypressBaseURL, prompt: Text("http://localhost:8000"))
-                    Toggle("Add an example spec that opens the home page", isOn: $options.cypressExampleSpec)
+                    TextField(tr("App address (baseUrl)"), text: $options.cypressBaseURL, prompt: Text("http://localhost:8000"))
+                    Toggle(tr("Add an example spec that opens the home page"), isOn: $options.cypressExampleSpec)
                     if options.cypressExampleSpec {
-                        Toggle("Run it at the end (the app must be running)", isOn: $options.runCypressExample)
+                        Toggle(tr("Run it at the end (the app must be running)"), isOn: $options.runCypressExample)
                     }
                     if report?.isLaravel == true {
-                        Toggle("Show the steps for laracasts/cypress (login, factories, a separate database)", isOn: $options.laravelCypressHelpers)
+                        Toggle(tr("Show the steps for laracasts/cypress (login, factories, a separate database)"), isOn: $options.laravelCypressHelpers)
                     }
                 }
             }
         } header: {
-            Text("E2E · Cypress")
+            Text(tr("E2E · Cypress"))
         } footer: {
             Text(report?.framework(.cypress) == nil
-                 ? "Installed with \(manager.rawValue) on this Mac, where Cypress runs (also for projects that run PHP in Docker). The first install downloads the Cypress app."
-                 : "Commands run on this Mac with \(manager.rawValue).")
+                 ? tr("Installed with {1} on this Mac, where Cypress runs (also for projects that run PHP in Docker). The first install downloads the Cypress app.", "\(manager.rawValue)")
+                 : tr("Commands run on this Mac with {1}.", "\(manager.rawValue)"))
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -221,16 +221,16 @@ struct SetupWizardSheet: View {
         if let profile = session.defaultProfile, let id = profile.id, let v = session.validations[id] {
             if v.coverageDrivers.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("“\(profile.name)” has no coverage driver.").foregroundStyle(.orange)
-                    Text(profile.kind.usesDocker ? "Add PCOV to the image (Sail images include it)." : "PCOV is the fastest driver for local PHP:")
+                    Text(tr("“{1}” has no coverage driver.", "\(profile.name)")).foregroundStyle(.orange)
+                    Text(profile.kind.usesDocker ? tr("Add PCOV to the image (Sail images include it).") : tr("PCOV is the fastest driver for local PHP:"))
                         .font(.caption).foregroundStyle(.secondary)
                     if !profile.kind.usesDocker { CommandBox(command: "pecl install pcov") }
                 }
             } else {
-                LabeledContent("Driver", value: v.coverageDrivers.map { $0 == "pcov" ? "PCOV" : "Xdebug" }.joined(separator: ", "))
+                LabeledContent(tr("Driver"), value: v.coverageDrivers.map { $0 == "pcov" ? "PCOV" : "Xdebug" }.joined(separator: ", "))
             }
         } else {
-            Button("Check the coverage driver of the default environment") {
+            Button(tr("Check the coverage driver of the default environment")) {
                 if let p = session.defaultProfile { Task { await session.validate(p) } }
             }
             .disabled(session.defaultProfile == nil)
@@ -256,13 +256,13 @@ struct SetupWizardSheet: View {
                             CommandBox(command: args.map(ShellQuoting.quote).joined(separator: " ")).detailRow()
                         case .manual(let text):
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("To do yourself").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                                Text(tr("To do yourself")).font(.caption.weight(.semibold)).foregroundStyle(.orange)
                                 CommandBox(command: text)
                             }
                             .detailRow()
                         case .writeFile(let path, let before, let after):
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(before == nil ? "New file \(path)" : "Changes to \(path)").font(.caption.weight(.semibold))
+                                Text(before == nil ? tr("New file {1}", "\(path)") : tr("Changes to {1}", "\(path)")).font(.caption.weight(.semibold))
                                 FileDiffView(before: before ?? "", after: after, isNew: before == nil)
                             }
                             .detailRow()
@@ -286,7 +286,7 @@ struct SetupWizardSheet: View {
                     if case .failed(let message) = states[action.id] {
                         Text(message).font(.caption).foregroundStyle(.red).lineLimit(2)
                     } else if case .skipped = states[action.id] {
-                        Text("to do yourself").font(.caption).foregroundStyle(.secondary)
+                        Text(tr("to do yourself")).font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -351,9 +351,9 @@ struct SetupWizardSheet: View {
                 do {
                     if try SetupPlanner.write(path, content: after, root: project.url, backupDirectory: backups) != nil {
                         backupFolder = backups
-                        log.append("Saved a backup of \(path) in \(backups.path)")
+                        log.append(tr("Saved a backup of {1} in {2}", "\(path)", "\(backups.path)"))
                     }
-                    log.append("Wrote \(path)")
+                    log.append(tr("Wrote {1}", "\(path)"))
                     states[action.id] = .done
                 } catch {
                     states[action.id] = .failed(error.localizedDescription)
@@ -364,7 +364,7 @@ struct SetupWizardSheet: View {
                     let spec = try await session.setupCommandSpec(args)
                     log.append("$ \(spec.commandLine)")
                     let ok = try await stream(spec)
-                    states[action.id] = ok ? .done : .failed("Exited with an error, see the log")
+                    states[action.id] = ok ? .done : .failed(tr("Exited with an error, see the log"))
                     if !ok { return }
                 } catch {
                     states[action.id] = .failed(error.localizedDescription)
@@ -376,17 +376,17 @@ struct SetupWizardSheet: View {
         await session.refresh()
         if plan.contains(where: { $0.id == "cypress-example" }), options.runCypressExample {
             do {
-                try await session.runCypress(specs: [CypressScaffold.exampleSpec], title: "Example spec")
+                try await session.runCypress(specs: [CypressScaffold.exampleSpec], title: tr("Example spec"))
                 ranCypressExample = true
             } catch {
-                log.append("Could not run the example spec: \(error.localizedDescription)")
+                log.append(tr("Could not run the example spec: {1}", "\(error.localizedDescription)"))
             }
         }
         if plan.contains(where: { $0.id == "diagnostic" }) {
             do {
                 try await session.run(.path("tests/Unit/TestDeckDiagnosticTest.php"))
             } catch {
-                log.append("Could not run the diagnostic test: \(error.localizedDescription)")
+                log.append(tr("Could not run the diagnostic test: {1}", "\(error.localizedDescription)"))
             }
         }
     }

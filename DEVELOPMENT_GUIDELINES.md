@@ -5,7 +5,8 @@
 - **Servizi con stato**: classi `*Manager` / `*Service` possedute da `AppState`, che le crea nel suo `init` (DI manuale, come LaraDeck).
 - **Logica pura**: `enum` con funzioni statiche (`ProjectScanner`, `JUnitParser`, …) oppure `struct` `Sendable`. Sta in `TestDeckKit` o `DeckKit`, mai nel target app.
 - **View**: `*View`, `*Sheet`, `*Row`, `*Badge`, `*Banner`. Le sottoviste piccole sono `private struct` nello stesso file. Una cartella per feature in `TestDeck/UI/<Feature>/`.
-- **Nomi**: inglese nel codice. Testi UI in inglese con String Catalog (`.xcstrings`), pronti per la traduzione in italiano.
+- **Nomi**: inglese nel codice.
+- **Lingue**: l'utente sceglie inglese o italiano in Impostazioni › Generale (`DeckLocalization` di DeckKit, non la lingua di macOS). Ogni testo visibile passa da `tr("English text")`, con `{1}`, `{2}`… per i valori (`tr("Run {1}", name)`); i plurali da `trCount(n, one:, other:)`. La chiave è il testo inglese, la traduzione sta in `TestDeck/App/Localization/ItalianStrings.swift` (vale anche per i messaggi di `TestDeckKit`). `scripts/check-translations.py` elenca le traduzioni mancanti o non più usate; `scripts/localize.py` converte le stringhe di un file nuovo (rivedere il diff). Date e durate usano `.locale(Localization.locale)`. Non si traducono: comandi, percorsi, chiavi, marker cercati nell'output, nomi di prodotto, i report esportati.
 
 ## 2. Swift e concorrenza
 - Swift 6, strict concurrency completa. Niente `@unchecked Sendable` senza un commento che spieghi perché è sicuro.

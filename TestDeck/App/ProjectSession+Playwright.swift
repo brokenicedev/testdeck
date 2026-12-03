@@ -89,7 +89,7 @@ enum PlaywrightError: LocalizedError {
     case notInstalled
     var errorDescription: String? {
         switch self {
-        case .notInstalled: "Playwright is not installed in node_modules: run npm install first."
+        case .notInstalled: tr("Playwright is not installed in node_modules: run npm install first.")
         }
     }
 }
@@ -222,12 +222,12 @@ extension ProjectSession {
             status = outcomes.contains { $0.status == .failed } ? .failed : (code == 0 ? .passed : .failed)
             if outcomes.isEmpty, code != 0 {
                 status = .couldNotRun
-                state.detail = state.detail ?? Self.playwrightProblem(in: state.output) ?? "Playwright exited with code \(code) before running any test."
+                state.detail = state.detail ?? Self.playwrightProblem(in: state.output) ?? tr("Playwright exited with code {1} before running any test.", "\(code)")
             }
         case .cancelled: status = .cancelled
         case .timedOut:
             status = .failed
-            state.detail = "Stopped after the 2 hour limit."
+            state.detail = tr("Stopped after the 2 hour limit.")
         case .failedToRun(let message):
             status = .couldNotRun
             state.detail = message

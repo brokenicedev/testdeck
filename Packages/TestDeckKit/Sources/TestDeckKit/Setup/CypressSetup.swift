@@ -1,3 +1,4 @@
+import DeckLocalization
 import Foundation
 
 /// Text edits of package.json that keep its formatting.
@@ -164,8 +165,8 @@ extension SetupPlanner {
         var actions: [SetupAction] = []
 
         if options.installNodeDependencies {
-            actions.append(SetupAction(id: "node-install", title: "Install the JavaScript dependencies",
-                                       detail: "Cypress is in package.json but not in node_modules. This also downloads the Cypress app (once per version, in ~/Library/Caches/Cypress).",
+            actions.append(SetupAction(id: "node-install", title: tr("Install the JavaScript dependencies"),
+                                       detail: tr("Cypress is in package.json but not in node_modules. This also downloads the Cypress app (once per version, in ~/Library/Caches/Cypress)."),
                                        kind: .command(CypressScaffold.installDependenciesCommand(manager))))
         }
 
@@ -173,47 +174,47 @@ extension SetupPlanner {
         let packageJSON = read("package.json")
         if let packageJSON {
             if let updated = PackageJSONEditor.addScripts(packageJSON, CypressScaffold.scripts) {
-                actions.append(SetupAction(id: "cypress-scripts", title: "Add the Cypress scripts",
-                                           detail: "`cy:open` opens the Cypress app, `cy:run` runs the specs headless (TestDeck runs them itself, these are for the terminal).",
+                actions.append(SetupAction(id: "cypress-scripts", title: tr("Add the Cypress scripts"),
+                                           detail: tr("`cy:open` opens the Cypress app, `cy:run` runs the specs headless (TestDeck runs them itself, these are for the terminal)."),
                                            kind: .writeFile(path: "package.json", before: packageJSON, after: updated)))
             }
         } else {
             let scripts = CypressScaffold.scripts.map { "    \"\($0.name)\": \"\($0.command)\"" }.joined(separator: ",\n")
-            actions.append(SetupAction(id: "cypress-package", title: "Create package.json",
-                                       detail: "The project has no package.json: Cypress is installed as a dev dependency of a private one.",
+            actions.append(SetupAction(id: "cypress-package", title: tr("Create package.json"),
+                                       detail: tr("The project has no package.json: Cypress is installed as a dev dependency of a private one."),
                                        kind: .writeFile(path: "package.json", before: nil, after: "{\n  \"private\": true,\n  \"scripts\": {\n\(scripts)\n  }\n}\n")))
         }
 
-        actions.append(SetupAction(id: "install-cypress", title: "Install Cypress",
-                                   detail: "With \(manager.rawValue), as a dev dependency. The first install downloads the Cypress app (a few hundred MB, once per version).",
+        actions.append(SetupAction(id: "install-cypress", title: tr("Install Cypress"),
+                                   detail: tr("With {1}, as a dev dependency. The first install downloads the Cypress app (a few hundred MB, once per version).", "\(manager.rawValue)"),
                                    kind: .command(CypressScaffold.installCommand(manager))))
 
         if !FrameworkKind.cypress.configFiles.contains(where: exists) {
             let module = packageJSON.map(PackageJSONEditor.isModule) ?? false
-            actions.append(SetupAction(id: "cypress-config", title: "Create \(CypressScaffold.configFile)",
+            actions.append(SetupAction(id: "cypress-config", title: tr("Create {1}", "\(CypressScaffold.configFile)"),
                                        detail: options.cypressBaseURL.trimmingCharacters(in: .whitespaces).isEmpty
-                                           ? "Specs in cypress/e2e. No baseUrl: specs must visit full addresses."
-                                           : "Specs in cypress/e2e, visiting the app at \(options.cypressBaseURL). Videos off; screenshots of failures stay on.",
+                                           ? tr("Specs in cypress/e2e. No baseUrl: specs must visit full addresses.")
+                                           : tr("Specs in cypress/e2e, visiting the app at {1}. Videos off; screenshots of failures stay on.", "\(options.cypressBaseURL)"),
                                        kind: .writeFile(path: CypressScaffold.configFile, before: nil,
                                                         after: CypressScaffold.config(baseURL: options.cypressBaseURL, module: module))))
         }
         if !exists(CypressScaffold.supportFile) {
-            actions.append(SetupAction(id: "cypress-support", title: "Create \(CypressScaffold.supportFile)",
-                                       detail: "Cypress loads it before every spec.",
+            actions.append(SetupAction(id: "cypress-support", title: tr("Create {1}", "\(CypressScaffold.supportFile)"),
+                                       detail: tr("Cypress loads it before every spec."),
                                        kind: .writeFile(path: CypressScaffold.supportFile, before: nil, after: CypressScaffold.support)))
         }
         if options.cypressExampleSpec, !exists(CypressScaffold.exampleSpec) {
-            actions.append(SetupAction(id: "cypress-example", title: "Add an example spec",
-                                       detail: "Opens the home page and checks that it loads. The app must be running at the baseUrl.",
+            actions.append(SetupAction(id: "cypress-example", title: tr("Add an example spec"),
+                                       detail: tr("Opens the home page and checks that it loads. The app must be running at the baseUrl."),
                                        kind: .writeFile(path: CypressScaffold.exampleSpec, before: nil, after: CypressScaffold.example)))
         }
         if let ignore = read(".gitignore"), let updated = CypressScaffold.gitignore(ignore) {
-            actions.append(SetupAction(id: "cypress-gitignore", title: "Ignore Cypress's output folders",
-                                       detail: "Screenshots, videos and downloads of the runs stay out of git.",
+            actions.append(SetupAction(id: "cypress-gitignore", title: tr("Ignore Cypress's output folders"),
+                                       detail: tr("Screenshots, videos and downloads of the runs stay out of git."),
                                        kind: .writeFile(path: ".gitignore", before: ignore, after: updated)))
         }
         if options.laravelCypressHelpers, report.isLaravel {
-            actions.append(SetupAction(id: "cypress-laravel", title: "Laravel helpers and a separate database (laracasts/cypress)",
+            actions.append(SetupAction(id: "cypress-laravel", title: tr("Laravel helpers and a separate database (laracasts/cypress)"),
                                        detail: """
                                        Optional, to do yourself: the package adds cy.login, cy.create (factories), cy.refreshDatabase… and swaps .env with .env.cypress during the runs. \
                                        After the boilerplate, give .env.cypress its own DB_DATABASE (never the development one) and create that database. \

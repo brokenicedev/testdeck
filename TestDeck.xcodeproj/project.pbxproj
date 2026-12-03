@@ -12,6 +12,7 @@
 		7D0C0000000000000000001B /* DeckProcess in Frameworks */ = {isa = PBXBuildFile; productRef = 7D0C0000000000000000001D /* DeckProcess */; };
 		7D0C0000000000000000001C /* DeckGit in Frameworks */ = {isa = PBXBuildFile; productRef = 7D0C0000000000000000001E /* DeckGit */; };
 		7D0C00000000000000000020 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 7D0C00000000000000000022 /* Sparkle */; };
+		7D0C00000000000000000023 /* DeckLocalization in Frameworks */ = {isa = PBXBuildFile; productRef = 7D0C00000000000000000024 /* DeckLocalization */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -38,6 +39,7 @@
 				7D0C0000000000000000001B /* DeckProcess in Frameworks */,
 				7D0C0000000000000000001C /* DeckGit in Frameworks */,
 				7D0C00000000000000000020 /* Sparkle in Frameworks */,
+				7D0C00000000000000000023 /* DeckLocalization in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -95,6 +97,7 @@
 				7D0C0000000000000000001D /* DeckProcess */,
 				7D0C0000000000000000001E /* DeckGit */,
 				7D0C00000000000000000022 /* Sparkle */,
+				7D0C00000000000000000024 /* DeckLocalization */,
 			);
 			productName = TestDeck;
 			productReference = 7D0C00000000000000000004 /* TestDeck.app */;
@@ -215,7 +218,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 9V7GQ329MP;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -229,7 +232,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = it.brokenice.testdeck;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -247,7 +250,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 9V7GQ329MP;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -261,7 +264,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = it.brokenice.testdeck;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -338,6 +341,10 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 7D0C00000000000000000021 /* XCRemoteSwiftPackageReference "Sparkle" */;
 			productName = Sparkle;
+		};
+		7D0C00000000000000000024 /* DeckLocalization */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DeckLocalization;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

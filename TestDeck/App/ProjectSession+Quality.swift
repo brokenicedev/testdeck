@@ -64,7 +64,7 @@ enum QualityError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .pintNotInstalled: "Laravel Pint is not installed in this project (composer require laravel/pint --dev)."
+        case .pintNotInstalled: tr("Laravel Pint is not installed in this project (composer require laravel/pint --dev).")
         }
     }
 }
@@ -128,7 +128,7 @@ extension ProjectSession {
             status = .cancelled
         case .timedOut:
             status = .failed
-            problem = "Pint did not finish within 15 minutes."
+            problem = tr("Pint did not finish within 15 minutes.")
         case .failedToRun(let reason):
             status = .failed
             problem = reason
@@ -138,7 +138,7 @@ extension ProjectSession {
                 status = report!.isClean ? .clean : .issues
             } catch {
                 status = .failed
-                problem = "Pint exited with code \(code). " + (error.localizedDescription)
+                problem = tr("Pint exited with code {1}. ", "\(code)") + (error.localizedDescription)
             }
         }
         // A fix changes files: what is left is known after a new check.

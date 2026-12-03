@@ -364,9 +364,9 @@ final class ProjectSession {
         case notScanned, noRunner, noProfile
         var errorDescription: String? {
             switch self {
-            case .notScanned: "The project has not been scanned yet."
-            case .noRunner: "No PHP test framework is installed in this project."
-            case .noProfile: "There is no execution profile. Create one in Environments."
+            case .notScanned: tr("The project has not been scanned yet.")
+            case .noRunner: tr("No PHP test framework is installed in this project.")
+            case .noProfile: tr("There is no execution profile. Create one in Environments.")
             }
         }
     }
@@ -445,7 +445,7 @@ final class ProjectSession {
                 steps.append(RunJob.Step(role: .pre, spec: cleanup, isHousekeeping: true))
             }
             if index == 0 { steps += try profile.preCommands.map { RunJob.Step(role: .pre, spec: try builder.shell($0)) } }
-            let label = plan.count > 1 ? "Step \(index + 1)/\(plan.count) · \(step.title)" : nil
+            let label = plan.count > 1 ? tr("Step {1}/{2} · {3}", "\(index + 1)", "\(plan.count)", "\(step.title)") : nil
             steps.append(RunJob.Step(role: .main, spec: tracked.run, stop: tracked.stop, label: label))
             commands.append(tracked.run.commandLine)
         }
@@ -526,7 +526,7 @@ final class ProjectSession {
             let removed = try historyStore.save(record, outcomes: outcomes, keepRuns: keep)
             Self.removeOutputFolders(removed, under: paths.runs)
         } catch {
-            run.appendInfo("Could not save this run to the history: \(error.localizedDescription)")
+            run.appendInfo(tr("Could not save this run to the history: {1}", "\(error.localizedDescription)"))
             return
         }
         guard run.collectsCoverage else { return }
@@ -535,14 +535,14 @@ final class ProjectSession {
             do {
                 try coverageStore?.save(report, runId: run.id.uuidString, projectId: projectID, driver: driver)
             } catch {
-                run.appendInfo("Could not save the coverage report: \(error.localizedDescription)")
+                run.appendInfo(tr("Could not save the coverage report: {1}", "\(error.localizedDescription)"))
             }
         } else if case .cancelled = run.status {
         } else {
             let hasSource = !(report?.phpunit?.sourceIncludes.isEmpty ?? true)
             let reason = hasSource
-                ? "No coverage report: the PHP of “\(profile.name)” has no coverage driver. Install PCOV or Xdebug (Environments › Validate shows which one is loaded)."
-                : "No coverage report: phpunit.xml has no <source><include> section listing the code to measure (e.g. <directory>app</directory>)."
+                ? tr("No coverage report: the PHP of “{1}” has no coverage driver. Install PCOV or Xdebug (Environments › Validate shows which one is loaded).", "\(profile.name)")
+                : tr("No coverage report: phpunit.xml has no <source><include> section listing the code to measure (e.g. <directory>app</directory>).")
             run.coverageProblem = reason
             run.appendInfo(reason)
         }
@@ -554,9 +554,9 @@ final class ProjectSession {
         case noProfile, composerNotFound, toolNotFound(String)
         var errorDescription: String? {
             switch self {
-            case .toolNotFound(let tool): "\(tool) was not found on this Mac. Install Node.js (and \(tool)) or set its path in Settings."
-            case .noProfile: "There is no execution profile to run the command with. Create one in Environments."
-            case .composerNotFound: "Composer was not found. Install it (brew install composer) or set its path in Settings."
+            case .toolNotFound(let tool): tr("{1} was not found on this Mac. Install Node.js (and {2}) or set its path in Settings.", "\(tool)", "\(tool)")
+            case .noProfile: tr("There is no execution profile to run the command with. Create one in Environments.")
+            case .composerNotFound: tr("Composer was not found. Install it (brew install composer) or set its path in Settings.")
             }
         }
     }

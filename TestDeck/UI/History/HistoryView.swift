@@ -22,10 +22,10 @@ struct HistoryView: View {
         case all, today, week, month
         var label: String {
             switch self {
-            case .all: "Any time"
-            case .today: "Today"
-            case .week: "Last 7 days"
-            case .month: "Last 30 days"
+            case .all: tr("Any time")
+            case .today: tr("Today")
+            case .week: tr("Last 7 days")
+            case .month: tr("Last 30 days")
             }
         }
         var since: Date? {
@@ -55,9 +55,9 @@ struct HistoryView: View {
             filterRow
             if runs.isEmpty {
                 ContentUnavailableView {
-                    Label("No runs yet", systemImage: "clock.arrow.circlepath")
+                    Label(tr("No runs yet"), systemImage: "clock.arrow.circlepath")
                 } description: {
-                    Text("Every run is saved here with its results, branch and commit.")
+                    Text(tr("Every run is saved here with its results, branch and commit."))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .deckCard()
@@ -73,10 +73,10 @@ struct HistoryView: View {
         .padding(.horizontal, DeckMetrics.pagePadding)
         .padding(.bottom, DeckMetrics.spacingL)
         .task(id: project.id) { await observe() }
-        .confirmationDialog("Delete the whole history of \(project.name)?", isPresented: $confirmDeleteAll) {
-            Button("Delete All Runs", role: .destructive) { deleteAll() }
+        .confirmationDialog(tr("Delete the whole history of {1}?", "\(project.name)"), isPresented: $confirmDeleteAll) {
+            Button(tr("Delete All Runs"), role: .destructive) { deleteAll() }
         } message: {
-            Text("All runs, results and their output files are deleted. Test statuses in the Explorer are kept until the next run.")
+            Text(tr("All runs, results and their output files are deleted. Test statuses in the Explorer are kept until the next run."))
         }
     }
 
@@ -84,21 +84,21 @@ struct HistoryView: View {
 
     private var filterRow: some View {
         HStack(spacing: DeckMetrics.spacingS) {
-            FilterField("Search scope, commit, branch", text: $search, maxWidth: 300)
-            FilterMenu("Period", systemImage: "calendar", selection: $period,
+            FilterField(tr("Search scope, commit, branch"), text: $search, maxWidth: 300)
+            FilterMenu(tr("Period"), systemImage: "calendar", selection: $period,
                        options: Period.allCases.map { ($0, $0.label) }, defaultValue: .all)
             if !branches.isEmpty {
-                FilterMenu("Branch", systemImage: "arrow.triangle.branch", selection: $branch,
-                           options: [("", "All branches")] + branches.map { ($0, $0) }, defaultValue: "")
+                FilterMenu(tr("Branch"), systemImage: "arrow.triangle.branch", selection: $branch,
+                           options: [("", tr("All branches"))] + branches.map { ($0, $0) }, defaultValue: "")
             }
-            FilterMenu("Result", systemImage: "line.3.horizontal.decrease.circle", selection: $status,
-                       options: [("", "All results"), ("passed", "Passed"), ("failed", "Failed"), ("cancelled", "Stopped"),
-                                 ("runnerError", "Runner error"), ("couldNotRun", "Could not run")],
+            FilterMenu(tr("Result"), systemImage: "line.3.horizontal.decrease.circle", selection: $status,
+                       options: [("", tr("All results")), ("passed", tr("Passed")), ("failed", tr("Failed")), ("cancelled", tr("Stopped")),
+                                 ("runnerError", tr("Runner error")), ("couldNotRun", tr("Could not run"))],
                        defaultValue: "")
             Spacer()
             if !runs.isEmpty {
-                Text("\(filtered.count) of \(runs.count) runs").font(.callout).foregroundStyle(.secondary)
-                Button("Delete All…", role: .destructive) { confirmDeleteAll = true }
+                Text(tr("{1} of {2} runs", "\(filtered.count)", "\(runs.count)")).font(.callout).foregroundStyle(.secondary)
+                Button(tr("Delete All…"), role: .destructive) { confirmDeleteAll = true }
                     .buttonStyle(.deckOutline(accent: .red, compact: true))
             }
         }
@@ -130,8 +130,8 @@ struct HistoryView: View {
                           onDelete: { delete(run) })
                 .id(run.id)
         } else {
-            ContentUnavailableView("Select a run", systemImage: "list.bullet.rectangle",
-                                   description: Text("Its results, failures and regressions appear here."))
+            ContentUnavailableView(tr("Select a run"), systemImage: "list.bullet.rectangle",
+                                   description: Text(tr("Its results, failures and regressions appear here.")))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .deckCard()
         }
@@ -147,7 +147,7 @@ struct HistoryView: View {
                 if selectedID == nil || !list.contains(where: { $0.id == selectedID }) { selectedID = list.first?.id }
             }
         } catch {
-            appState.show(.error, "Cannot read the history: \(error.localizedDescription)")
+            appState.show(.error, tr("Cannot read the history: {1}", "\(error.localizedDescription)"))
         }
     }
 
@@ -188,9 +188,9 @@ private struct RunRow: View {
                         .foregroundStyle(.secondary)
                 }
                 HStack(spacing: 6) {
-                    Text("\(run.passed) passed").foregroundStyle(.green)
-                    if run.failures > 0 { Text("\(run.failures) failed").foregroundStyle(.red) }
-                    if run.skipped + run.incomplete > 0 { Text("\(run.skipped + run.incomplete) skipped").foregroundStyle(.secondary) }
+                    Text(tr("{1} passed", "\(run.passed)")).foregroundStyle(.green)
+                    if run.failures > 0 { Text(tr("{1} failed", "\(run.failures)")).foregroundStyle(.red) }
+                    if run.skipped + run.incomplete > 0 { Text(tr("{1} skipped", "\(run.skipped + run.incomplete)")).foregroundStyle(.secondary) }
                     Spacer()
                     if let gate = run.gate { GateBadge(gate: gate) }
                     if let ms = run.durationMs { Text(String(format: "%.1fs", ms / 1000)).foregroundStyle(.secondary) }
@@ -220,12 +220,12 @@ extension RunRecord {
 
     var statusTitle: String {
         switch status {
-        case .passed: "Passed"
-        case .failed: "Failed"
-        case .runnerError: "Runner error"
-        case .cancelled: "Stopped"
-        case .timedOut: "Timed out"
-        case .couldNotRun: "Could not run"
+        case .passed: tr("Passed")
+        case .failed: tr("Failed")
+        case .runnerError: tr("Runner error")
+        case .cancelled: tr("Stopped")
+        case .timedOut: tr("Timed out")
+        case .couldNotRun: tr("Could not run")
         }
     }
 }
@@ -252,17 +252,17 @@ private struct RunDetailView: View {
             VStack(alignment: .leading, spacing: DeckMetrics.spacingL) {
                 header
                 if let gate = run.gate {
-                    SectionCard("Quality Gate — \(gate.status.title)") {
+                    SectionCard(tr("Quality Gate — {1}", "\(gate.status.title)")) {
                         GateChecksList(gate: gate)
                     }
                 }
                 if !regressions.isEmpty {
-                    SectionCard("Regressions — passed in the previous run") {
+                    SectionCard(tr("Regressions — passed in the previous run")) {
                         ForEach(regressions) { OutcomeRow(outcome: $0, project: project) }
                     }
                 }
                 if !failing.isEmpty {
-                    SectionCard("Failures (\(failing.count))") {
+                    SectionCard(tr("Failures ({1})", "\(failing.count)")) {
                         ForEach(failing) { OutcomeRow(outcome: $0, project: project) }
                     }
                 }
@@ -275,8 +275,8 @@ private struct RunDetailView: View {
         .sheet(isPresented: $comparing) {
             CompareRunsSheet(session: session, head: run, candidates: others)
         }
-        .confirmationDialog("Delete this run?", isPresented: $confirmDelete) {
-            Button("Delete", role: .destructive, action: onDelete)
+        .confirmationDialog(tr("Delete this run?"), isPresented: $confirmDelete) {
+            Button(tr("Delete"), role: .destructive, action: onDelete)
         }
     }
 
@@ -301,27 +301,27 @@ private struct RunDetailView: View {
                         }
                     }
                 } label: {
-                    Label("Run Again", systemImage: "play.fill")
+                    Label(tr("Run Again"), systemImage: "play.fill")
                 }
                 .buttonStyle(.deckOutline(accent: .green, compact: true))
                 .disabled(session.isRunning || session.defaultProfile == nil)
                 Button {
                     comparing = true
                 } label: {
-                    Label("Compare…", systemImage: "arrow.left.arrow.right")
+                    Label(tr("Compare…"), systemImage: "arrow.left.arrow.right")
                 }
                 .buttonStyle(.deckOutline(accent: .purple, compact: true))
                 .disabled(others.isEmpty)
-                .help("Compare this run with another run of the History")
+                .help(tr("Compare this run with another run of the History"))
                 ExportMenu(formats: ReportFormat.allCases) { ReportSource(session.report(for: run)) }
                 Menu {
                     if let dir = run.outputDirectory {
-                        Button("Show Output Files") {
+                        Button(tr("Show Output Files")) {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: dir).appendingPathComponent("stdout.log")])
                         }
                     }
                     Divider()
-                    Button("Delete Run…", role: .destructive) { confirmDelete = true }
+                    Button(tr("Delete Run…"), role: .destructive) { confirmDelete = true }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -343,19 +343,19 @@ private struct RunDetailView: View {
     }
 
     private var context: some View {
-        SectionCard("Run") {
-            InfoRow(title: "Started", value: run.startedAt.formatted(date: .abbreviated, time: .standard))
-            if let ms = run.durationMs { InfoRow(title: "Duration", value: String(format: "%.2f s", ms / 1000)) }
-            InfoRow(title: "Environment", value: run.profileName)
-            if let name = run.configurationName { InfoRow(title: "Configuration", value: name) }
-            if let branch = run.gitBranch { InfoRow(title: "Branch", value: branch) }
+        SectionCard(tr("Details")) {
+            InfoRow(title: tr("Started"), value: run.startedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .standard).locale(Localization.locale)))
+            if let ms = run.durationMs { InfoRow(title: tr("Duration"), value: String(format: "%.2f s", ms / 1000)) }
+            InfoRow(title: tr("Environment"), value: run.profileName)
+            if let name = run.configurationName { InfoRow(title: tr("Configuration"), value: name) }
+            if let branch = run.gitBranch { InfoRow(title: tr("Branch"), value: branch) }
             if let sha = run.gitSha {
-                InfoRow(title: "Commit", value: String(sha.prefix(12)), caption: run.gitDirty == true ? "with uncommitted changes" : nil, monospaced: true)
+                InfoRow(title: tr("Commit"), value: String(sha.prefix(12)), caption: run.gitDirty == true ? tr("with uncommitted changes") : nil, monospaced: true)
             }
-            if let code = run.exitCode { InfoRow(title: "Exit code", value: "\(code)") }
-            InfoRow(title: "Kind", value: run.isFullRun ? "Full run" : "Partial run")
+            if let code = run.exitCode { InfoRow(title: tr("Exit code"), value: "\(code)") }
+            InfoRow(title: tr("Kind"), value: run.isFullRun ? tr("Full run") : tr("Partial run"))
             VStack(alignment: .leading, spacing: DeckMetrics.spacingXS) {
-                Text("Command").foregroundStyle(.secondary)
+                Text(tr("Command")).foregroundStyle(.secondary)
                 CommandBox(command: run.command)
             }
             .detailRow()
@@ -401,7 +401,7 @@ private struct OutcomeRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Open in the editor")
+        .help(tr("Open in the editor"))
         .detailRow()
     }
 }

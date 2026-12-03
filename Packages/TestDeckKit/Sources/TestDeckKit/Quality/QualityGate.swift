@@ -1,3 +1,4 @@
+import DeckLocalization
 import Foundation
 
 /// Rules a project must meet to be "ready": the gate is green only when every enabled rule
@@ -154,107 +155,107 @@ public enum QualityGate {
         }
 
         if rules.noFailingTests, input.hasPHPTests {
-            let title = "No failing tests"
+            let title = tr("No failing tests")
             if let t = input.tests {
                 switch t.status {
                 case .passed, .failed:
                     t.failures == 0
-                        ? add(.tests, .passed, title, "All \(t.total) tests passed in the last full run")
-                        : add(.tests, .failed, title, "\(t.failures) of \(t.total) failed in the last full run")
-                case .runnerError: add(.tests, .failed, title, "The last full run ended with a runner error")
-                case .timedOut: add(.tests, .failed, title, "The last full run timed out")
-                case .cancelled, .couldNotRun: add(.tests, .missing, title, "The last full run did not complete")
+                        ? add(.tests, .passed, title, tr("All {1} tests passed in the last full run", "\(t.total)"))
+                        : add(.tests, .failed, title, tr("{1} of {2} failed in the last full run", "\(t.failures)", "\(t.total)"))
+                case .runnerError: add(.tests, .failed, title, tr("The last full run ended with a runner error"))
+                case .timedOut: add(.tests, .failed, title, tr("The last full run timed out"))
+                case .cancelled, .couldNotRun: add(.tests, .missing, title, tr("The last full run did not complete"))
                 }
             } else {
-                add(.tests, .missing, title, "Run all the tests once")
+                add(.tests, .missing, title, tr("Run all the tests once"))
             }
         }
 
         if rules.minimumCoverage, input.hasPHPTests, let threshold = input.coverageThreshold {
-            let title = "Coverage at least \(percent(threshold))"
+            let title = tr("Coverage at least {1}", "\(percent(threshold))")
             if let c = input.coverage {
                 c + 1e-9 >= threshold
-                    ? add(.coverage, .passed, title, "\(percent(c)) in the last full run with coverage")
+                    ? add(.coverage, .passed, title, tr("{1} in the last full run with coverage", "\(percent(c))"))
                     : add(.coverage, .failed, title, "\(percent(c)): \(percent(threshold - c)) short")
             } else {
-                add(.coverage, .missing, title, "Run all the tests with coverage")
+                add(.coverage, .missing, title, tr("Run all the tests with coverage"))
             }
         }
 
         if rules.coverageNotDropping, input.hasPHPTests, input.coverage != nil || input.previousCoverage != nil {
-            let title = "Coverage not dropping"
+            let title = tr("Coverage not dropping")
             if let c = input.coverage, let p = input.previousCoverage {
                 c + rules.coverageTolerance + 1e-9 >= p
-                    ? add(.coverageTrend, .passed, title, c >= p ? "\(percent(p)) → \(percent(c))" : "\(percent(p)) → \(percent(c)), within the tolerance")
+                    ? add(.coverageTrend, .passed, title, c >= p ? "\(percent(p)) → \(percent(c))" : tr("{1} → {2}, within the tolerance", "\(percent(p))", "\(percent(c))"))
                     : add(.coverageTrend, .failed, title, "\(percent(p)) → \(percent(c))")
             } else {
-                add(.coverageTrend, .missing, title, "Needs two full runs with coverage")
+                add(.coverageTrend, .missing, title, tr("Needs two full runs with coverage"))
             }
         }
 
         if rules.noNewPHPStanErrors, let tool = input.phpstan {
-            let title = "No new PHPStan errors"
+            let title = tr("No new PHPStan errors")
             switch tool {
-            case .notRun: add(.phpstan, .missing, title, "Run the analysis on the Quality page")
+            case .notRun: add(.phpstan, .missing, title, tr("Run the analysis on the Quality page"))
             case .run(let run):
                 switch run.status {
-                case .failed, .cancelled: add(.phpstan, .missing, title, "The last analysis did not complete")
-                case .clean: add(.phpstan, .passed, title, "No errors")
+                case .failed, .cancelled: add(.phpstan, .missing, title, tr("The last analysis did not complete"))
+                case .clean: add(.phpstan, .passed, title, tr("No errors"))
                 case .issues:
                     if let c = run.analysis?.comparison {
                         c.newCount == 0
-                            ? add(.phpstan, .passed, title, "\(run.issueCount) known error\(run.issueCount == 1 ? "" : "s"), none new")
-                            : add(.phpstan, .failed, title, "\(c.newCount) new since the previous analysis")
+                            ? add(.phpstan, .passed, title, trCount(run.issueCount, one: "{1} known error, none new", other: "{1} known errors, none new"))
+                            : add(.phpstan, .failed, title, tr("{1} new since the previous analysis", "\(c.newCount)"))
                     } else {
-                        add(.phpstan, .failed, title, "\(run.issueCount) error\(run.issueCount == 1 ? "" : "s") in the first analysis (add a baseline to accept them)")
+                        add(.phpstan, .failed, title, trCount(run.issueCount, one: "{1} error in the first analysis (add a baseline to accept it)", other: "{1} errors in the first analysis (add a baseline to accept them)"))
                     }
                 }
             }
         }
 
         if rules.pintClean, let tool = input.pint {
-            let title = "Code style clean (Pint)"
+            let title = tr("Code style clean (Pint)")
             switch tool {
-            case .notRun: add(.pint, .missing, title, "Check the style on the Quality page")
+            case .notRun: add(.pint, .missing, title, tr("Check the style on the Quality page"))
             case .run(let run):
                 switch run.status {
-                case .clean: add(.pint, .passed, title, "Nothing to fix")
-                case .issues: add(.pint, .failed, title, run.issueCount == 1 ? "1 file to fix" : "\(run.issueCount) files to fix")
-                case .failed, .cancelled: add(.pint, .missing, title, "The last check did not complete")
+                case .clean: add(.pint, .passed, title, tr("Nothing to fix"))
+                case .issues: add(.pint, .failed, title, run.issueCount == 1 ? tr("1 file to fix") : tr("{1} files to fix", "\(run.issueCount)"))
+                case .failed, .cancelled: add(.pint, .missing, title, tr("The last check did not complete"))
                 }
             }
         }
 
         if rules.noFailingE2E, let failures = input.e2eFailures {
-            let title = "No failing E2E tests"
+            let title = tr("No failing E2E tests")
             if !input.e2eHasResults {
-                add(.e2e, .missing, title, "Run the E2E tests")
+                add(.e2e, .missing, title, tr("Run the E2E tests"))
             } else {
                 failures == 0
-                    ? add(.e2e, .passed, title, "No failures in the latest results")
-                    : add(.e2e, .failed, title, "\(failures) failing in the latest results")
+                    ? add(.e2e, .passed, title, tr("No failures in the latest results"))
+                    : add(.e2e, .failed, title, tr("{1} failing in the latest results", "\(failures)"))
             }
         }
 
         if rules.noFailingJSTests, let failures = input.jsFailures {
-            let title = "No failing JS tests"
+            let title = tr("No failing JS tests")
             if !input.jsHasResults {
-                add(.jsUnit, .missing, title, "Run the \(input.jsRunner) tests")
+                add(.jsUnit, .missing, title, tr("Run the {1} tests", "\(input.jsRunner)"))
             } else {
                 failures == 0
-                    ? add(.jsUnit, .passed, title, "No \(input.jsRunner) failures in the latest results")
-                    : add(.jsUnit, .failed, title, "\(failures) \(input.jsRunner) test\(failures == 1 ? "" : "s") failing in the latest results")
+                    ? add(.jsUnit, .passed, title, tr("No {1} failures in the latest results", "\(input.jsRunner)"))
+                    : add(.jsUnit, .failed, title, trCount(failures, one: "{1} {2} test failing in the latest results", other: "{1} {2} tests failing in the latest results", input.jsRunner))
             }
         }
 
         if let limit = rules.maxDurationSeconds, input.hasPHPTests {
-            let title = "Full run under \(seconds(limit * 1000))"
+            let title = tr("Full run under {1}", "\(seconds(limit * 1000))")
             if let ms = input.tests?.durationMs {
                 ms <= limit * 1000
-                    ? add(.duration, .passed, title, "Took \(seconds(ms))")
-                    : add(.duration, .failed, title, "Took \(seconds(ms))")
+                    ? add(.duration, .passed, title, tr("Took {1}", "\(seconds(ms))"))
+                    : add(.duration, .failed, title, tr("Took {1}", "\(seconds(ms))"))
             } else {
-                add(.duration, .missing, title, "Run all the tests once")
+                add(.duration, .missing, title, tr("Run all the tests once"))
             }
         }
         return GateResult(checks: checks, evaluatedAt: date)
@@ -269,6 +270,6 @@ public enum QualityGate {
         let s = ms / 1000
         if s < 60 { return String(format: s < 10 ? "%.1f s" : "%.0f s", s) }
         let m = Int(s) / 60, r = Int(s) % 60
-        return r == 0 ? "\(m) min" : "\(m) min \(r) s"
+        return r == 0 ? tr("{1} min", "\(m)") : tr("{1} min {2} s", "\(m)", "\(r)")
     }
 }

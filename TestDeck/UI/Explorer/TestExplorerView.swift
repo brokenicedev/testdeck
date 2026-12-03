@@ -30,11 +30,11 @@ struct TestExplorerView: View {
 
         var label: String {
             switch self {
-            case .all: "All"
-            case .failed: "Failed"
-            case .passed: "Passed"
-            case .skipped: "Skipped / incomplete"
-            case .notRun: "Not run"
+            case .all: tr("All")
+            case .failed: tr("Failed")
+            case .passed: tr("Passed")
+            case .skipped: tr("Skipped / incomplete")
+            case .notRun: tr("Not run")
             }
         }
 
@@ -203,7 +203,7 @@ struct TestExplorerView: View {
 
     private func startPlaywright(files: [String]?, only: [DiscoveredTest]? = nil) {
         let title = only.map(Self.testsTitle)
-            ?? files.map { $0.count == 1 ? ($0[0] as NSString).lastPathComponent : "\($0.count) Playwright files" } ?? "All Playwright tests"
+            ?? files.map { $0.count == 1 ? ($0[0] as NSString).lastPathComponent : "\($0.count) Playwright files" } ?? tr("All Playwright tests")
         Task {
             do { try await session.runPlaywright(files: files, title: title, only: only) }
             catch { appState.show(.error, error.localizedDescription) }
@@ -212,7 +212,7 @@ struct TestExplorerView: View {
 
     private func startJS(files: [String]?) {
         let name = session.jsUnit?.framework.displayName ?? "JS"
-        let title = files.map { $0.count == 1 ? ($0[0] as NSString).lastPathComponent : "\($0.count) \(name) files" } ?? "All \(name) tests"
+        let title = files.map { $0.count == 1 ? ($0[0] as NSString).lastPathComponent : "\($0.count) \(name) files" } ?? tr("All {1} tests", "\(name)")
         Task {
             do { try await session.runJSUnit(files: files, title: title, coverage: collectCoverage) }
             catch { appState.show(.error, error.localizedDescription) }
@@ -222,13 +222,13 @@ struct TestExplorerView: View {
     /// Cypress run, after the database confirmation when the specs could hit the dev database.
     /// "checkout › pays with card", or "3 tests".
     private static func testsTitle(_ tests: [DiscoveredTest]) -> String {
-        guard tests.count == 1, let t = tests.first else { return "\(tests.count) tests" }
+        guard tests.count == 1, let t = tests.first else { return tr("{1} tests", "\(tests.count)") }
         return (t.describePath + [t.name]).joined(separator: " › ")
     }
 
     private func startE2E(specs: [String]?, only: [DiscoveredTest]? = nil, confirmed: Bool = false) {
         let title = only.map(Self.testsTitle)
-            ?? specs.map { $0.count == 1 ? ($0[0] as NSString).lastPathComponent : "\($0.count) E2E specs" } ?? "All E2E specs"
+            ?? specs.map { $0.count == 1 ? ($0[0] as NSString).lastPathComponent : "\($0.count) E2E specs" } ?? tr("All E2E specs")
         if !confirmed, let risk = session.cypressRunRisk(specs) {
             pendingE2E = E2EPendingRun(specs: specs, only: only, title: title, risk: risk, resetting: session.resettingSpecs(specs))
             return
@@ -248,7 +248,7 @@ struct TestExplorerView: View {
 
     private func saveSelectionAsConfiguration() {
         let scope = selectedScope
-        newConfiguration = RunConfiguration(projectId: session.projectID, name: scope == .all ? "All tests" : scope.title,
+        newConfiguration = RunConfiguration(projectId: session.projectID, name: scope == .all ? tr("All tests") : scope.title,
                                             steps: [.init(scope: scope)])
     }
 
@@ -281,22 +281,22 @@ struct TestExplorerView: View {
 
     private var filterRow: some View {
         HStack(spacing: DeckMetrics.spacingS) {
-            FilterField("Search tests", text: $search, maxWidth: 300)
+            FilterField(tr("Search tests"), text: $search, maxWidth: 300)
             if let catalog = session.catalog, catalog.suites.count + extraSuites.count > 1 {
-                FilterMenu("Suite", systemImage: "square.stack.3d.up", selection: $suiteFilter,
-                           options: [("", "All suites")] + catalog.suites.map { ($0.name, $0.name) } + extraSuites.map { ($0, $0) },
+                FilterMenu(tr("Suite"), systemImage: "square.stack.3d.up", selection: $suiteFilter,
+                           options: [("", tr("All suites"))] + catalog.suites.map { ($0.name, $0.name) } + extraSuites.map { ($0, $0) },
                            defaultValue: "")
             }
             if let groups = session.catalog?.allGroups, !groups.isEmpty {
-                FilterMenu("Group", systemImage: "tag", selection: $groupFilter,
-                           options: [("", "All groups")] + groups.map { ($0, $0) }, defaultValue: "")
+                FilterMenu(tr("Group"), systemImage: "tag", selection: $groupFilter,
+                           options: [("", tr("All groups"))] + groups.map { ($0, $0) }, defaultValue: "")
             }
             if !session.board.isEmpty || !session.cypressResults.isEmpty || !session.jsUnitResults.isEmpty || !session.playwrightResults.isEmpty {
-                FilterMenu("Status", systemImage: "line.3.horizontal.decrease.circle", selection: $statusFilter,
+                FilterMenu(tr("Status"), systemImage: "line.3.horizontal.decrease.circle", selection: $statusFilter,
                            options: StatusFilter.allCases.map { ($0, $0.label) }, defaultValue: .all)
             }
-            FilterMenu("Sort", systemImage: "arrow.up.arrow.down", selection: $sort,
-                       options: [(.source, "Source order"), (.name, "Name")], defaultValue: .source)
+            FilterMenu(tr("Sort"), systemImage: "arrow.up.arrow.down", selection: $sort,
+                       options: [(.source, tr("Source order")), (.name, tr("Name"))], defaultValue: .source)
             Spacer(minLength: DeckMetrics.spacingM)
             if let catalog = session.catalog, catalog.testCount + otherTestCount > 0 {
                 Text(summary(catalog))
@@ -305,15 +305,15 @@ struct TestExplorerView: View {
                     .lineLimit(1)
                 Button { expanded = allContainerIDs } label: { Image(systemName: "rectangle.expand.vertical") }
                     .buttonStyle(.deckIcon())
-                    .help("Expand all")
+                    .help(tr("Expand all"))
                 Button { expanded = [] } label: { Image(systemName: "rectangle.compress.vertical") }
                     .buttonStyle(.deckIcon())
-                    .help("Collapse all")
+                    .help(tr("Collapse all"))
             }
             Button { showInspector.toggle() } label: { Image(systemName: "sidebar.right") }
                 .buttonStyle(.deckIcon(accent: showInspector ? DeckStyle.accent : .secondary))
                 .keyboardShortcut("i", modifiers: [.command, .option])
-                .help(showInspector ? "Hide details (⌥⌘I)" : "Show details (⌥⌘I)")
+                .help(showInspector ? tr("Hide details (⌥⌘I)") : tr("Show details (⌥⌘I)"))
         }
     }
 
@@ -325,7 +325,7 @@ struct TestExplorerView: View {
         (session.cypress?.testCount ?? 0) + (session.jsUnit?.testCount ?? 0) + (session.playwright?.testCount ?? 0)
     }
 
-    private var jsSuiteName: String? { session.jsUnit.map { "JS · \($0.framework.displayName)" } }
+    private var jsSuiteName: String? { session.jsUnit.map { tr("JS · {1}", "\($0.framework.displayName)") } }
 
     /// The JavaScript suites shown after the PHP ones.
     private var extraSuites: [String] {
@@ -344,11 +344,11 @@ struct TestExplorerView: View {
                        cypress > 0 ? "Cypress" : nil, pw > 0 ? "Playwright" : nil].compactMap { $0 }
             .joined(separator: " + ")
         if shown == total {
-            if e2e + js == 0 { return "\(catalog.testCount) tests · \(catalog.fileCount) files · \(runners)" }
-            let parts = [catalog.testCount > 0 ? "\(catalog.testCount) PHP" : nil, js > 0 ? "\(js) JS" : nil, e2e > 0 ? "\(e2e) E2E" : nil]
-            return parts.compactMap { $0 }.joined(separator: " + ") + " tests · \(runners)"
+            if e2e + js == 0 { return tr("{1} tests · {2} files · {3}", "\(catalog.testCount)", "\(catalog.fileCount)", "\(runners)") }
+            let parts = [catalog.testCount > 0 ? tr("{1} PHP", "\(catalog.testCount)") : nil, js > 0 ? tr("{1} JS", "\(js)") : nil, e2e > 0 ? tr("{1} E2E", "\(e2e)") : nil]
+            return parts.compactMap { $0 }.joined(separator: " + ") + tr(" tests · {1}", "\(runners)")
         }
-        return "\(shown) of \(total) tests · \(runners)"
+        return tr("{1} of {2} tests · {3}", "\(shown)", "\(total)", "\(runners)")
     }
 
     // MARK: Content
@@ -359,14 +359,14 @@ struct TestExplorerView: View {
             if catalog.runner == nil, session.cypress == nil, session.jsUnit == nil, session.playwright == nil {
                 emptyCard {
                     ContentUnavailableView {
-                        Label("No PHP test framework", systemImage: "testtube.2")
+                        Label(tr("No PHP test framework"), systemImage: "testtube.2")
                     } description: {
-                        Text("Install PHPUnit or Pest: the wizard shows the commands before running them.")
+                        Text(tr("Install PHPUnit or Pest: the wizard shows the commands before running them."))
                     } actions: {
                         Button {
                             onOpenWizard()
                         } label: {
-                            Label("Set Up Testing…", systemImage: "wand.and.stars")
+                            Label(tr("Set Up Testing…"), systemImage: "wand.and.stars")
                         }
                         .buttonStyle(.borderedProminent)
                     }
@@ -374,9 +374,9 @@ struct TestExplorerView: View {
             } else if catalog.testCount == 0, otherTestCount == 0 {
                 emptyCard {
                     ContentUnavailableView {
-                        Label("No tests found", systemImage: "doc.text.magnifyingglass")
+                        Label(tr("No tests found"), systemImage: "doc.text.magnifyingglass")
                     } description: {
-                        Text("No test files in \(catalog.suites.flatMap(\.roots).joined(separator: ", ")). Files must end with the suite's suffix (Test.php by default).")
+                        Text(tr("No test files in {1}. Files must end with the suite's suffix (Test.php by default).", "\(catalog.suites.flatMap(\.roots).joined(separator: ", "))"))
                     }
                 }
             } else if nodes.isEmpty {
@@ -385,7 +385,7 @@ struct TestExplorerView: View {
                 tree(catalog)
             }
         } else {
-            emptyCard { ProgressView("Discovering tests…") }
+            emptyCard { ProgressView(tr("Discovering tests…")) }
         }
     }
 
@@ -465,11 +465,11 @@ struct TestExplorerView: View {
     @ViewBuilder
     private func menu(for node: TestTreeNode, selected: [TestTreeNode]) -> some View {
         let targets = selected.isEmpty ? [node] : selected
-        Button(selected.count > 1 ? "Run \(selected.count) Items"
-               : node.isE2E && node.kind != .file && node.kind != .suite ? "Run Spec with Cypress"
-               : node.isJSUnit && node.kind != .file && node.kind != .suite ? "Run File with \(session.jsUnit?.framework.displayName ?? "Node")"
-               : node.isPlaywright && node.kind != .file && node.kind != .suite ? "Run File with Playwright"
-               : "Run") {
+        Button(selected.count > 1 ? tr("Run {1} Items", "\(selected.count)")
+               : node.isE2E && node.kind != .file && node.kind != .suite ? tr("Run Spec with Cypress")
+               : node.isJSUnit && node.kind != .file && node.kind != .suite ? tr("Run File with {1}", "\(session.jsUnit?.framework.displayName ?? "Node")")
+               : node.isPlaywright && node.kind != .file && node.kind != .suite ? tr("Run File with Playwright")
+               : tr("Run")) {
             run(nodes: targets)
         }
         .disabled((targets.contains(where: \.isPHP) && session.defaultProfile == nil)
@@ -477,32 +477,32 @@ struct TestExplorerView: View {
                   || (targets.contains(where: \.isJSUnit) && !session.hasJSUnitBinary)
                   || (targets.contains(where: \.isPlaywright) && !session.hasPlaywrightBinary))
         if targets.allSatisfy(\.isPHP) {
-            Button("Save as Run Configuration…") {
+            Button(tr("Save as Run Configuration…")) {
                 let scope = TestTreeNode.runScope(for: targets)
                 newConfiguration = RunConfiguration(projectId: session.projectID, name: scope.title, steps: [.init(scope: scope)])
             }
         }
         Divider()
         if node.file != nil {
-            Button("Open in \(ExternalApps.preferredEditor?.name ?? "Editor")") { open(node) }
-            Button("Show in Finder") {
+            Button(tr("Open in {1}", "\(ExternalApps.preferredEditor?.name ?? tr("Editor"))")) { open(node) }
+            Button(tr("Show in Finder")) {
                 if let file = node.file { ExternalApps.revealInFinder(project.url.appendingPathComponent(file)) }
             }
             Divider()
         }
-        Button("Copy Name") { copy(node.name) }
+        Button(tr("Copy Name")) { copy(node.name) }
         if let test = node.test {
-            Button("Copy Test ID") { copy(test.id) }
+            Button(tr("Copy Test ID")) { copy(test.id) }
         }
         if let file = node.file {
-            Button("Copy Path") { copy(file + (node.kind == .test ? ":\(node.line ?? 1)" : "")) }
+            Button(tr("Copy Path")) { copy(file + (node.kind == .test ? ":\(node.line ?? 1)" : "")) }
         }
     }
 
     private func open(file: String, line: Int?) {
         Task {
             do { try await ExternalApps.openFile(project.url.appendingPathComponent(file), line: line) }
-            catch { appState.show(.error, "Could not open \(file): \(error.localizedDescription)") }
+            catch { appState.show(.error, tr("Could not open {1}: {2}", "\(file)", "\(error.localizedDescription)")) }
         }
     }
 
@@ -513,7 +513,7 @@ struct TestExplorerView: View {
         }
         Task {
             do { try await ExternalApps.openFile(project.url.appendingPathComponent(file), line: node.line) }
-            catch { appState.show(.error, "Could not open \(file): \(error.localizedDescription)") }
+            catch { appState.show(.error, tr("Could not open {1}: {2}", "\(file)", "\(error.localizedDescription)")) }
         }
     }
 
@@ -557,9 +557,9 @@ private struct RunBar: View {
 
     private var runTitle: String {
         switch selectionCount {
-        case 0: "Run All"
-        case 1: "Run Selection"
-        default: "Run Selection (\(selectionCount))"
+        case 0: tr("Run All")
+        case 1: tr("Run Selection")
+        default: tr("Run Selection ({1})", "\(selectionCount)")
         }
     }
 
@@ -578,32 +578,32 @@ private struct RunBar: View {
 
                 if session.cypress != nil || session.jsUnit != nil || session.playwright != nil {
                     Menu {
-                        Button("Run PHP Tests", action: onRunPHP).disabled(!canRunPHP)
+                        Button(tr("Run PHP Tests"), action: onRunPHP).disabled(!canRunPHP)
                         if let js = session.jsUnit {
-                            Button("Run All JS Tests (\(js.framework.displayName))", action: onRunJS).disabled(!canRunJS)
+                            Button(tr("Run All JS Tests ({1})", "\(js.framework.displayName)"), action: onRunJS).disabled(!canRunJS)
                         }
                         if session.cypress != nil {
-                            Button("Run All E2E Specs (Cypress)", action: onRunE2E).disabled(!canRunE2E)
+                            Button(tr("Run All E2E Specs (Cypress)"), action: onRunE2E).disabled(!canRunE2E)
                         }
                         if session.playwright != nil {
-                            Button("Run All Playwright Tests", action: onRunPlaywright).disabled(!canRunPW)
+                            Button(tr("Run All Playwright Tests"), action: onRunPlaywright).disabled(!canRunPW)
                         }
                         Divider()
                         Button(everythingTitle, action: onRunEverything).disabled([canRunPHP, canRunJS, canRunE2E, canRunPW].filter { $0 }.count < 2)
                         if session.playwright != nil {
                             Divider()
-                            Button("Open Playwright UI Mode", action: onOpenPlaywrightUI).disabled(!session.hasPlaywrightBinary)
+                            Button(tr("Open Playwright UI Mode"), action: onOpenPlaywrightUI).disabled(!session.hasPlaywrightBinary)
                         }
                     } label: {
-                        Label("Runners", systemImage: "square.stack.3d.down.right")
+                        Label(tr("Runners"), systemImage: "square.stack.3d.down.right")
                     }
                     .fixedSize()
-                    .help("Run one runner's tests, or every runner one after the other")
+                    .help(tr("Run one runner's tests, or every runner one after the other"))
                 }
 
                 Menu {
                     if session.configurations.isEmpty {
-                        Text("No saved configurations")
+                        Text(tr("No saved configurations"))
                     }
                     ForEach(session.configurations) { c in
                         Button {
@@ -614,36 +614,36 @@ private struct RunBar: View {
                         }
                     }
                     Divider()
-                    Button(selectionCount == 0 ? "Save All Tests as Configuration…" : "Save Selection as Configuration…", action: onSaveSelection)
+                    Button(selectionCount == 0 ? tr("Save All Tests as Configuration…") : tr("Save Selection as Configuration…"), action: onSaveSelection)
                 } label: {
-                    Label("Configurations", systemImage: "list.bullet.rectangle")
+                    Label(tr("Configurations"), systemImage: "list.bullet.rectangle")
                 }
                 .fixedSize()
                 .disabled(session.catalog?.runner == nil || session.defaultProfile == nil)
-                .help("Run a saved configuration")
+                .help(tr("Run a saved configuration"))
 
                 Button(action: onRunFailed) {
-                    Label("Run Failed", systemImage: "arrow.counterclockwise")
+                    Label(tr("Run Failed"), systemImage: "arrow.counterclockwise")
                 }
                 .buttonStyle(.deckOutline(accent: .orange))
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled((session.failedTests.isEmpty || session.defaultProfile == nil) && session.failedCypressSpecs.isEmpty
                           && session.failedJSUnitFiles.isEmpty && session.failedPlaywrightFiles.isEmpty
                           || session.isAnyRunActive)
-                .help("Run again only the tests that failed (⇧⌘R)")
+                .help(tr("Run again only the tests that failed (⇧⌘R)"))
 
                 Button(action: onStop) {
-                    Label("Stop", systemImage: "stop.fill")
+                    Label(tr("Stop"), systemImage: "stop.fill")
                 }
                 .buttonStyle(.deckOutline(accent: .red))
                 .keyboardShortcut(".", modifiers: .command)
                 .disabled(!session.isAnyRunActive)
-                .help("Stop the run and every process it started (⌘.)")
+                .help(tr("Stop the run and every process it started (⌘.)"))
 
                 // Coverage: PHP and Vitest / Jest (not Cypress). Watch Mode: PHP only.
                 if session.catalog?.runner != nil || session.jsUnit != nil {
                     Toggle(isOn: $collectCoverage) {
-                        Label("Coverage", systemImage: "chart.bar.doc.horizontal")
+                        Label(tr("Coverage"), systemImage: "chart.bar.doc.horizontal")
                     }
                     .toggleStyle(.button)
                     .help(coverageHelp)
@@ -651,12 +651,12 @@ private struct RunBar: View {
                 if session.catalog?.runner != nil {
 
                     Toggle(isOn: Binding(get: { session.isWatching }, set: { session.setWatching($0) })) {
-                        Label(session.isWatching ? "Watching" : "Watch", systemImage: session.isWatching ? "eye.fill" : "eye")
+                        Label(session.isWatching ? tr("Watching") : tr("Watch"), systemImage: session.isWatching ? "eye.fill" : "eye")
                     }
                     .toggleStyle(.button)
                     .keyboardShortcut("l", modifiers: [.command, .option])
                     .disabled(session.defaultProfile == nil)
-                    .help("Watch Mode: run the related PHP tests again every time you save a file (⌥⌘L)")
+                    .help(tr("Watch Mode: run the related PHP tests again every time you save a file (⌥⌘L)"))
                 }
             }
             .controlSize(.large)
@@ -709,24 +709,24 @@ private struct RunBar: View {
 
     private var everythingTitle: String {
         let names = [canRunPHP ? "PHP" : nil, canRunJS ? "JS" : nil, canRunE2E ? "Cypress" : nil, canRunPW ? "Playwright" : nil].compactMap { $0 }
-        return names.count < 2 ? "Run Everything" : "Run Everything: " + names.joined(separator: ", then ")
+        return names.count < 2 ? tr("Run Everything") : tr("Run Everything: ") + names.joined(separator: tr(", then "))
     }
 
     private var coverageHelp: String {
-        let php = session.catalog?.runner != nil ? "PHP runs (needs PCOV or Xdebug)" : nil
+        let php = session.catalog?.runner != nil ? tr("PHP runs (needs PCOV or Xdebug)") : nil
         let js = session.jsUnit.map { f -> String in
-            f.framework == .vitest ? "Vitest runs (needs @vitest/coverage-v8 or -istanbul)" : "Jest runs"
+            f.framework == .vitest ? tr("Vitest runs (needs @vitest/coverage-v8 or -istanbul)") : tr("Jest runs")
         }
-        return "Collect code coverage in the next " + [php, js].compactMap { $0 }.joined(separator: " and ") + "; results in the Coverage page"
+        return tr("Collect code coverage in the next ") + [php, js].compactMap { $0 }.joined(separator: tr(" and ")) + tr("; results in the Coverage page")
     }
 
     private var runHelp: String {
-        if selectionCount > 0 { return "Run the selection: PHP tests with PHPUnit / Pest, E2E specs with Cypress (⌘R)" }
-        if canRunPHP { return "Run the PHP tests with \(session.defaultProfile?.name ?? "") (⌘R)" + (canRunE2E ? ". E2E specs from the E2E menu." : "") }
-        if canRunJS { return "Run every \(session.jsUnit?.framework.displayName ?? "JS") test (⌘R)" }
-        if canRunE2E { return "Run every E2E spec with Cypress (⌘R)" }
-        if canRunPW { return "Run every Playwright test (⌘R)" }
-        return "Create an execution profile first"
+        if selectionCount > 0 { return tr("Run the selection: PHP tests with PHPUnit / Pest, E2E specs with Cypress (⌘R)") }
+        if canRunPHP { return tr("Run the PHP tests with {1} (⌘R)", "\(session.defaultProfile?.name ?? "")") + (canRunE2E ? ". E2E specs from the E2E menu." : "") }
+        if canRunJS { return tr("Run every {1} test (⌘R)", "\(session.jsUnit?.framework.displayName ?? "JS")") }
+        if canRunE2E { return tr("Run every E2E spec with Cypress (⌘R)") }
+        if canRunPW { return tr("Run every Playwright test (⌘R)") }
+        return tr("Create an execution profile first")
     }
 
     @ViewBuilder
@@ -742,7 +742,7 @@ private struct RunBar: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: DeckMetrics.spacingS) {
                         ProgressView().controlSize(.small)
-                        Text(run.status == .running ? "Running \(run.title)" : run.status.title)
+                        Text(run.status == .running ? tr("Running {1}", "\(run.title)") : run.status.title)
                             .font(.body.weight(.semibold))
                             .lineLimit(1)
                         Text("\(run.reportedCount) / \(run.expectedCount)")
@@ -760,7 +760,7 @@ private struct RunBar: View {
                 counts(run)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(run.title).font(.callout).lineLimit(1)
-                    Text("\(run.profileName)\(durationText(run)) · \(run.finishedAt.map { $0.formatted(date: .omitted, time: .shortened) } ?? "")")
+                    Text("\(run.profileName)\(durationText(run)) · \(run.finishedAt.map { $0.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(Localization.locale)) } ?? "")")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -768,10 +768,10 @@ private struct RunBar: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 1) {
-                Text("No run yet").font(.body.weight(.semibold))
+                Text(tr("No run yet")).font(.body.weight(.semibold))
                 Text(session.catalog?.runner == nil && !nodeRunners.isEmpty
-                     ? nodeRunners.joined(separator: " and ") + " run on this Mac"
-                     : session.defaultProfile.map { "Tests run with \($0.name)" } ?? "Create an execution profile in Environments")
+                     ? nodeRunners.joined(separator: tr(" and ")) + tr(" run on this Mac")
+                     : session.defaultProfile.map { tr("Tests run with {1}", "\($0.name)") } ?? tr("Create an execution profile in Environments"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -780,10 +780,10 @@ private struct RunBar: View {
 
     private func verdict(_ run: TestRunState) -> some View {
         let (text, color, symbol): (String, Color, String) = switch run.status {
-        case .passed: ("Passed", .green, "checkmark.circle.fill")
-        case .failed: ("Failed", .red, "xmark.circle.fill")
-        case .cancelled: ("Stopped", .gray, "stop.circle.fill")
-        case .timedOut: ("Timed out", .orange, "clock.badge.exclamationmark")
+        case .passed: (tr("Passed"), .green, "checkmark.circle.fill")
+        case .failed: (tr("Failed"), .red, "xmark.circle.fill")
+        case .cancelled: (tr("Stopped"), .gray, "stop.circle.fill")
+        case .timedOut: (tr("Timed out"), .orange, "clock.badge.exclamationmark")
         default: (run.status.title, .orange, "exclamationmark.triangle.fill")
         }
         return Label(text, systemImage: symbol)
@@ -800,7 +800,7 @@ private struct RunBar: View {
             CountPill(r.count(.passed), "passed", systemImage: "checkmark", color: .green)
             if failed > 0 { CountPill(failed, "failed", systemImage: "xmark", color: .red) }
             if r.count(.risky) > 0 { CountPill(r.count(.risky), "risky", systemImage: "exclamationmark.triangle", color: .orange) }
-            if skipped > 0 { CountPill(skipped, "skipped or incomplete", systemImage: "forward", color: .gray) }
+            if skipped > 0 { CountPill(skipped, tr("skipped or incomplete"), systemImage: "forward", color: .gray) }
         }
     }
 
@@ -827,11 +827,11 @@ private struct CypressRunStatus: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: DeckMetrics.spacingS) {
                         ProgressView().controlSize(.small)
-                        Text(run.progress.map { "E2E · \($0.spec)" } ?? (run.phase == .queued ? "E2E · waiting for the run in progress" : "E2E · starting Cypress…"))
+                        Text(run.progress.map { tr("E2E · {1}", "\($0.spec)") } ?? (run.phase == .queued ? tr("E2E · waiting for the run in progress") : tr("E2E · starting Cypress…")))
                             .font(.body.weight(.semibold))
                             .lineLimit(1)
                         if let p = run.progress {
-                            Text("spec \(p.index) / \(p.total)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                            Text(tr("spec {1} / {2}", "\(p.index)", "\(p.total)")).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                         }
                     }
                     ProgressView(value: Double((run.progress?.index ?? 1) - 1), total: Double(max(run.progress?.total ?? 1, 1)))
@@ -849,7 +849,7 @@ private struct CypressRunStatus: View {
             }
             if case .finished = run.phase {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("E2E · \(run.title)").font(.callout).lineLimit(1)
+                    Text(tr("E2E · {1}", "\(run.title)")).font(.callout).lineLimit(1)
                     Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
@@ -858,17 +858,17 @@ private struct CypressRunStatus: View {
 
     private var caption: String {
         var parts = ["Cypress"]
-        if let d = run.duration { parts.append(d.formatted(.units(allowed: [.minutes, .seconds], width: .narrow))) }
+        if let d = run.duration { parts.append(d.formatted(.units(allowed: [.minutes, .seconds], width: .narrow).locale(Localization.locale))) }
         if let detail = run.detail { parts.append(detail) }
         return parts.joined(separator: " · ")
     }
 
     private func verdict(_ status: E2ERun.Status) -> some View {
         let (text, color, symbol): (String, Color, String) = switch status {
-        case .passed: ("Passed", .green, "checkmark.circle.fill")
-        case .failed: ("Failed", .red, "xmark.circle.fill")
-        case .cancelled: ("Stopped", .gray, "stop.circle.fill")
-        case .couldNotRun: ("Could not run", .orange, "exclamationmark.triangle.fill")
+        case .passed: (tr("Passed"), .green, "checkmark.circle.fill")
+        case .failed: (tr("Failed"), .red, "xmark.circle.fill")
+        case .cancelled: (tr("Stopped"), .gray, "stop.circle.fill")
+        case .couldNotRun: (tr("Could not run"), .orange, "exclamationmark.triangle.fill")
         }
         return Label(text, systemImage: symbol)
             .font(.title3.weight(.bold))
@@ -887,7 +887,7 @@ private struct JSUnitRunStatus: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: DeckMetrics.spacingS) {
                         ProgressView().controlSize(.small)
-                        Text(run.phase == .queued ? "JS · waiting for the run in progress" : "JS · \(run.title)")
+                        Text(run.phase == .queued ? tr("JS · waiting for the run in progress") : tr("JS · {1}", "\(run.title)"))
                             .font(.body.weight(.semibold))
                             .lineLimit(1)
                         Text("\(min(run.finishedFiles.count, run.fileCount)) / \(run.fileCount) files")
@@ -907,10 +907,10 @@ private struct JSUnitRunStatus: View {
                     let pending = run.outcomes.filter { $0.status == .pending }.count
                     CountPill(passed, "passed", systemImage: "checkmark", color: .green)
                     if failed > 0 { CountPill(failed, "failed", systemImage: "xmark", color: .red) }
-                    if pending > 0 { CountPill(pending, "skipped or todo", systemImage: "forward", color: .gray) }
+                    if pending > 0 { CountPill(pending, tr("skipped or todo"), systemImage: "forward", color: .gray) }
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("JS · \(run.title)").font(.callout).lineLimit(1)
+                    Text(tr("JS · {1}", "\(run.title)")).font(.callout).lineLimit(1)
                     Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
@@ -919,7 +919,7 @@ private struct JSUnitRunStatus: View {
 
     private var caption: String {
         var parts = [run.framework.displayName]
-        if let d = run.duration { parts.append(d.formatted(.units(allowed: [.minutes, .seconds, .milliseconds], width: .narrow, maximumUnitCount: 2))) }
+        if let d = run.duration { parts.append(d.formatted(.units(allowed: [.minutes, .seconds, .milliseconds], width: .narrow, maximumUnitCount: 2).locale(Localization.locale))) }
         if let c = run.lineCoverage { parts.append(String(format: "coverage %.1f%%", c * 100)) }
         if let detail = run.detail { parts.append(detail) }
         return parts.joined(separator: " · ")
@@ -937,7 +937,7 @@ private struct PlaywrightRunStatus: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: DeckMetrics.spacingS) {
                         ProgressView().controlSize(.small)
-                        Text(run.phase == .queued ? "E2E · waiting for the run in progress" : "E2E · " + (run.current ?? "starting Playwright…"))
+                        Text(run.phase == .queued ? tr("E2E · waiting for the run in progress") : tr("E2E · ") + (run.current ?? tr("starting Playwright…")))
                             .font(.body.weight(.semibold))
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -961,7 +961,7 @@ private struct PlaywrightRunStatus: View {
                     if pending > 0 { CountPill(pending, "skipped", systemImage: "forward", color: .gray) }
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("E2E · \(run.title)").font(.callout).lineLimit(1)
+                    Text(tr("E2E · {1}", "\(run.title)")).font(.callout).lineLimit(1)
                     Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
@@ -970,7 +970,7 @@ private struct PlaywrightRunStatus: View {
 
     private var caption: String {
         var parts = ["Playwright"]
-        if let d = run.duration { parts.append(d.formatted(.units(allowed: [.minutes, .seconds], width: .narrow))) }
+        if let d = run.duration { parts.append(d.formatted(.units(allowed: [.minutes, .seconds], width: .narrow).locale(Localization.locale))) }
         if let detail = run.detail { parts.append(detail) }
         return parts.joined(separator: " · ")
     }
@@ -982,10 +982,10 @@ private struct E2EVerdict: View {
 
     var body: some View {
         let (text, color, symbol): (String, Color, String) = switch status {
-        case .passed: ("Passed", .green, "checkmark.circle.fill")
-        case .failed: ("Failed", .red, "xmark.circle.fill")
-        case .cancelled: ("Stopped", .gray, "stop.circle.fill")
-        case .couldNotRun: ("Could not run", .orange, "exclamationmark.triangle.fill")
+        case .passed: (tr("Passed"), .green, "checkmark.circle.fill")
+        case .failed: (tr("Failed"), .red, "xmark.circle.fill")
+        case .cancelled: (tr("Stopped"), .gray, "stop.circle.fill")
+        case .couldNotRun: (tr("Could not run"), .orange, "exclamationmark.triangle.fill")
         }
         Label(text, systemImage: symbol)
             .font(.title3.weight(.bold))
@@ -1131,7 +1131,7 @@ private struct TestNodeLabel: View {
             Image(systemName: "tablecells")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .help("Runs once per data set")
+                .help(tr("Runs once per data set"))
         }
         if test.isTodo {
             Tag(text: "todo", color: .blue)

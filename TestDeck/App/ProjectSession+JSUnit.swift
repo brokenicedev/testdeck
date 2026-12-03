@@ -73,7 +73,7 @@ enum JSUnitError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notInstalled(let f): "\(f.displayName) is not installed in node_modules: run npm install first."
+        case .notInstalled(let f): tr("{1} is not installed in node_modules: run npm install first.", "\(f.displayName)")
         }
     }
 }
@@ -172,17 +172,17 @@ extension ProjectSession {
             if outcomes.isEmpty {
                 status = code == 0 ? .passed : .couldNotRun
                 if code != 0 {
-                    state.detail = Self.jsUnitProblem(in: state.output) ?? "\(state.framework.displayName) exited with code \(code) before running any test."
+                    state.detail = Self.jsUnitProblem(in: state.output) ?? tr("{1} exited with code {2} before running any test.", "\(state.framework.displayName)", "\(code)")
                 }
             } else if code != 0, status == .passed {
                 // All tests passed but the runner failed (coverage threshold, unhandled error…).
                 status = .failed
-                state.detail = Self.jsUnitProblem(in: state.output) ?? "\(state.framework.displayName) exited with code \(code)."
+                state.detail = Self.jsUnitProblem(in: state.output) ?? tr("{1} exited with code {2}.", "\(state.framework.displayName)", "\(code)")
             }
         case .cancelled: status = .cancelled
         case .timedOut:
             status = .failed
-            state.detail = "Stopped after the 1 hour limit."
+            state.detail = tr("Stopped after the 1 hour limit.")
         case .failedToRun(let message):
             status = .couldNotRun
             state.detail = message

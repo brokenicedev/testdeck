@@ -38,10 +38,18 @@ final class AppState {
     @ObservationIgnored private var sessions: [Int64: ProjectSession] = [:]
     /// Bumped when a session is created, so views listing the sessions' runs refresh.
     private(set) var sessionsVersion = 0
+    /// Interface language (Settings › General). Views rebuild on change through `.id(language)`.
+    var language: AppLanguage = AppLocalization.savedLanguage {
+        didSet {
+            UserDefaults.standard.set(language.rawValue, forKey: AppLocalization.languageKey)
+            Localization.language = language
+        }
+    }
     /// Projects with Watch Mode on (sidebar indicator).
     private(set) var watchingProjects: Set<Int64> = []
 
     init(paths: AppPaths = .standard) {
+        AppLocalization.start()
         self.paths = paths
         var store: ProjectStore?
         var profiles: ProfileStore?
@@ -61,7 +69,7 @@ final class AppState {
             quality = QualityStore(database: database)
             e2e = E2EStore(database: database)
         } catch {
-            startupError = "TestDeck cannot open its data in \(paths.root.path): \(error.localizedDescription)"
+            startupError = tr("TestDeck cannot open its data in {1}: {2}", "\(paths.root.path)", "\(error.localizedDescription)")
         }
         projectStore = store
         profileStore = profiles
@@ -86,7 +94,7 @@ final class AppState {
                     }
                 }
             } catch {
-                self?.startupError = "Cannot read projects: \(error.localizedDescription)"
+                self?.startupError = tr("Cannot read projects: {1}", "\(error.localizedDescription)")
             }
         }
     }
@@ -121,9 +129,9 @@ final class AppState {
     /// Folder picker (⌘O, "+" menu, empty state).
     func chooseAndAddProjects() {
         let panel = NSOpenPanel()
-        panel.title = "Add Project"
-        panel.prompt = "Add"
-        panel.message = "Choose one or more project folders. TestDeck only reads them."
+        panel.title = tr("Add Project")
+        panel.prompt = tr("Add")
+        panel.message = tr("Choose one or more project folders. TestDeck only reads them.")
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
@@ -145,9 +153,9 @@ final class AppState {
         }
         if let last = added.last?.id { lastAddedProjectID = last }
         if !failures.isEmpty {
-            show(.error, "Not a folder: \(failures.joined(separator: ", ")). Drop or choose project folders.")
+            show(.error, tr("Not a folder: {1}. Drop or choose project folders.", "\(failures.joined(separator: ", "))"))
         } else if added.count > 1 {
-            show(.success, "Added \(added.count) projects.")
+            show(.success, tr("Added {1} projects.", "\(added.count)"))
         }
     }
 

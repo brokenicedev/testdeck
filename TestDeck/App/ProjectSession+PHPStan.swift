@@ -104,7 +104,7 @@ extension ProjectSession {
             status = .cancelled
         case .timedOut:
             status = .failed
-            problem = "PHPStan did not finish within 30 minutes."
+            problem = tr("PHPStan did not finish within 30 minutes.")
         case .failedToRun(let reason):
             status = .failed
             problem = reason
@@ -123,7 +123,7 @@ extension ProjectSession {
                 status = parsed.isClean ? .clean : .issues
             } catch {
                 status = .failed
-                problem = "PHPStan exited with code \(code). " + error.localizedDescription
+                problem = tr("PHPStan exited with code {1}. ", "\(code)") + error.localizedDescription
             }
         }
         state.finish(status, report: report, problem: problem, duration: duration)
@@ -146,8 +146,8 @@ enum PHPStanRunError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notInstalled: "PHPStan is not installed in this project (composer require --dev larastan/larastan)."
-        case .noConfig: "There is no phpstan.neon: PHPStan needs one to know which paths to analyse and at which level."
+        case .notInstalled: tr("PHPStan is not installed in this project (composer require --dev larastan/larastan).")
+        case .noConfig: tr("There is no phpstan.neon: PHPStan needs one to know which paths to analyse and at which level.")
         }
     }
 }

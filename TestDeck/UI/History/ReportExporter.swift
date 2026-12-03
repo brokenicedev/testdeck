@@ -14,7 +14,7 @@ enum ReportExporter {
         panel.nameFieldStringValue = "\(fileName).\(format.fileExtension)"
         panel.allowedContentTypes = [UTType(filenameExtension: format.fileExtension) ?? .data]
         panel.canCreateDirectories = true
-        panel.message = "Secret values in the command line are masked."
+        panel.message = tr("Secret values in the command line are masked.")
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         let text = render(format)
         if format == .pdf {
@@ -67,7 +67,7 @@ final class PDFPrinter: NSObject, WKNavigationDelegate {
         }
         window.contentView = nil
         guard ok, FileManager.default.fileExists(atPath: url.path) else {
-            throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "The PDF could not be created."])
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: tr("The PDF could not be created.")])
         }
     }
 
@@ -119,24 +119,24 @@ struct ExportMenu: View {
             if iconOnly {
                 Image(systemName: "square.and.arrow.up")
             } else {
-                Label("Export", systemImage: "square.and.arrow.up")
+                Label(tr("Export"), systemImage: "square.and.arrow.up")
             }
         }
         .menuStyle(.button)
         .buttonStyle(.deckOutline(accent: .blue, compact: true))
         .fixedSize()
-        .help("Export a report of the run (Markdown, HTML, JSON, CSV, JUnit, PDF)")
+        .help(tr("Export a report of the run (Markdown, HTML, JSON, CSV, JUnit, PDF)"))
     }
 
     private func export(_ format: ReportFormat) {
         guard let source = source() else {
-            appState.show(.error, "The run is not saved yet: try again in a moment.")
+            appState.show(.error, tr("The run is not saved yet: try again in a moment."))
             return
         }
         Task {
             do {
                 if let url = try await ReportExporter.export(format, fileName: source.fileName, render: source.render) {
-                    appState.show(.success, "Saved \(url.lastPathComponent).")
+                    appState.show(.success, tr("Saved {1}.", "\(url.lastPathComponent)"))
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 }
             } catch {

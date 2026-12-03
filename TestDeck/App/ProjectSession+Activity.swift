@@ -17,7 +17,7 @@ struct RunActivity: Equatable {
     }
 
     var summary: String {
-        if isWaiting { return "\(kind) · waiting for the run in progress" }
+        if isWaiting { return tr("{1} · waiting for the run in progress", "\(kind)") }
         return [kind, detail, progressText].compactMap { $0 }.joined(separator: " · ")
     }
 }
@@ -30,8 +30,8 @@ extension ProjectSession {
             return RunActivity(kind: p.name, detail: step?.title, done: p.steps.filter { [.passed, .failed, .skipped].contains($0.status) }.count, total: p.steps.count)
         }
         if let r = runs.last(where: \.isActive) {
-            if case .queued = r.status { return RunActivity(kind: "Tests", detail: r.title, isWaiting: true) }
-            return RunActivity(kind: "Tests", detail: r.title, done: r.reportedCount, total: r.expectedCount)
+            if case .queued = r.status { return RunActivity(kind: tr("Tests"), detail: r.title, isWaiting: true) }
+            return RunActivity(kind: tr("Tests"), detail: r.title, done: r.reportedCount, total: r.expectedCount)
         }
         if let c = cypressRun, c.isActive {
             return RunActivity(kind: "Cypress", detail: c.progress?.spec ?? c.title, done: c.progress.map { $0.index - 1 },
@@ -46,7 +46,7 @@ extension ProjectSession {
                                isWaiting: j.phase == .queued)
         }
         if let s = phpstanRun, s.isActive { return RunActivity(kind: "PHPStan", detail: "analysing") }
-        if let p = pintRun, p.isActive { return RunActivity(kind: "Pint", detail: "checking code style") }
+        if let p = pintRun, p.isActive { return RunActivity(kind: "Pint", detail: tr("checking code style")) }
         return nil
     }
 }

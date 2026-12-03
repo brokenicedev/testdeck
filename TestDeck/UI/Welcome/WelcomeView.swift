@@ -22,16 +22,16 @@ struct WelcomeView: View {
                     .accessibilityHidden(true)
 
                 VStack(spacing: 8) {
-                    Text("Run every test.")
+                    Text(tr("Run every test."))
                         .font(.system(size: 34, weight: .semibold))
                         .foregroundStyle(.primary)
-                    Text("Ship with confidence.")
+                    Text(tr("Ship with confidence."))
                         .font(.system(size: 34, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(.center)
 
-                Text("TestDeck discovers, runs and tracks the tests of your Laravel, PHP and JavaScript projects, without leaving a native Mac app.")
+                Text(tr("TestDeck discovers, runs and tracks the tests of your Laravel, PHP and JavaScript projects, without leaving a native Mac app."))
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -42,12 +42,12 @@ struct WelcomeView: View {
                     Button {
                         appState.chooseAndAddProjects()
                     } label: {
-                        Label("Add Project", systemImage: "plus")
+                        Label(tr("Add Project"), systemImage: "plus")
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
 
-                    Label("or drag a folder here", systemImage: "folder.badge.plus")
+                    Label(tr("or drag a folder here"), systemImage: "folder.badge.plus")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }

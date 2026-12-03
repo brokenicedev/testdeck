@@ -9,8 +9,8 @@ struct QualityView: View {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .style: "Code Style · Pint"
-            case .analysis: "Static Analysis · PHPStan"
+            case .style: tr("Code Style · Pint")
+            case .analysis: tr("Static Analysis · PHPStan")
             }
         }
     }
@@ -29,7 +29,7 @@ struct QualityView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DeckMetrics.spacingM) {
-            Picker("Tool", selection: Binding(get: { tab }, set: { stored = $0.rawValue })) {
+            Picker(tr("Tool"), selection: Binding(get: { tab }, set: { stored = $0.rawValue })) {
                 ForEach(Tab.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
@@ -86,36 +86,36 @@ struct PintView: View {
                 Button {
                     check()
                 } label: {
-                    Label("Check Style", systemImage: "play.fill").frame(minWidth: 96)
+                    Label(tr("Check Style"), systemImage: "play.fill").frame(minWidth: 96)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.green)
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(!session.hasPint || session.defaultProfile == nil || session.pintRun?.isActive == true)
-                .help("Run Pint in test mode: lists the files to fix, changes nothing (⌘R)")
+                .help(tr("Run Pint in test mode: lists the files to fix, changes nothing (⌘R)"))
 
                 Button {
                     if let issues = session.currentPintCheck?.report.files { confirmFix = FixRequest(files: issues, all: true) }
                 } label: {
-                    Label("Fix All…", systemImage: "wand.and.stars")
+                    Label(tr("Fix All…"), systemImage: "wand.and.stars")
                 }
                 .buttonStyle(.deckOutline(accent: .orange))
                 .disabled(issues.isEmpty || session.pintRun?.isActive == true)
-                .help("Rewrite every file listed, after a confirmation")
+                .help(tr("Rewrite every file listed, after a confirmation"))
 
                 Button {
                     Task { await session.stopPint() }
                 } label: {
-                    Label("Stop", systemImage: "stop.fill")
+                    Label(tr("Stop"), systemImage: "stop.fill")
                 }
                 .buttonStyle(.deckOutline(accent: .red))
                 .keyboardShortcut(".", modifiers: .command)
                 .disabled(session.pintRun?.isActive != true)
 
                 if session.isGitRepository {
-                    Toggle("Uncommitted only", isOn: $onlyDirty)
+                    Toggle(tr("Uncommitted only"), isOn: $onlyDirty)
                         .toggleStyle(.checkbox)
-                        .help("Check only the files with uncommitted changes (pint --dirty)")
+                        .help(tr("Check only the files with uncommitted changes (pint --dirty)"))
                 }
             }
             .controlSize(.large)
@@ -134,7 +134,7 @@ struct PintView: View {
         if let run = session.pintRun, run.isActive {
             HStack(spacing: DeckMetrics.spacingS) {
                 ProgressView().controlSize(.small)
-                Text(run.phase == .queued ? "Waiting for the current run…" : (run.mode == .check ? "Checking style…" : "Fixing \(run.files.isEmpty ? "files" : "\(run.files.count) files")…"))
+                Text(run.phase == .queued ? tr("Waiting for the current run…") : (run.mode == .check ? tr("Checking style…") : tr("Fixing {1}…", "\(run.files.isEmpty ? tr("files") : "\(run.files.count) files")")))
                     .font(.body.weight(.semibold))
             }
         } else if let run = session.pintRun, let problem = run.problem {
@@ -146,19 +146,19 @@ struct PintView: View {
             HStack(spacing: DeckMetrics.spacingS) {
                 if check.report.isClean {
                     Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
-                    Text("Code style OK").font(.body.weight(.semibold))
+                    Text(tr("Code style OK")).font(.body.weight(.semibold))
                 } else {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     Text(summary(check.report)).font(.body.weight(.semibold))
                 }
-                Text("\(check.date.formatted(.relative(presentation: .named)))\(check.profile.map { " · \($0)" } ?? "")")
+                Text("\(check.date.formatted(.relative(presentation: .named).locale(Localization.locale)))\(check.profile.map { " · \($0)" } ?? "")")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         } else {
             VStack(alignment: .leading, spacing: 1) {
-                Text("Not checked yet").font(.body.weight(.semibold))
-                Text(session.defaultProfile.map { "Pint runs with \($0.name)" } ?? "Create an execution profile in Environments")
+                Text(tr("Not checked yet")).font(.body.weight(.semibold))
+                Text(session.defaultProfile.map { tr("Pint runs with {1}", "\($0.name)") } ?? tr("Create an execution profile in Environments"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -167,8 +167,8 @@ struct PintView: View {
 
     private func summary(_ report: PintReport) -> String {
         var parts: [String] = []
-        if !report.files.isEmpty { parts.append(report.files.count == 1 ? "1 file to fix" : "\(report.files.count) files to fix") }
-        if !report.errors.isEmpty { parts.append(report.errors.count == 1 ? "1 file with errors" : "\(report.errors.count) files with errors") }
+        if !report.files.isEmpty { parts.append(report.files.count == 1 ? tr("1 file to fix") : tr("{1} files to fix", "\(report.files.count)")) }
+        if !report.errors.isEmpty { parts.append(report.errors.count == 1 ? tr("1 file with errors") : tr("{1} files with errors", "\(report.errors.count)")) }
         return parts.joined(separator: " · ")
     }
 
@@ -182,11 +182,11 @@ struct PintView: View {
         if !session.hasPint {
             notInstalled
         } else if let check = session.currentPintCheck, check.report.isClean {
-            EmptyStateCard(symbol: "checkmark.seal", tint: .green, title: "Code style OK",
-                           message: "Pint found nothing to fix\(session.currentPintCheck.map { " (\($0.date.formatted(date: .omitted, time: .shortened)))" } ?? "").")
+            EmptyStateCard(symbol: "checkmark.seal", tint: .green, title: tr("Code style OK"),
+                           message: tr("Pint found nothing to fix{1}.", "\(session.currentPintCheck.map { " (\($0.date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(Localization.locale))))" } ?? "")"))
         } else if session.currentPintCheck == nil {
-            EmptyStateCard(symbol: "paintbrush.pointed", tint: DeckStyle.accent, title: "Check the code style",
-                           message: "Pint lists the files whose style differs from the project's rules (pint.json or the Laravel preset) and shows the change for each one. Checking never modifies files.")
+            EmptyStateCard(symbol: "paintbrush.pointed", tint: DeckStyle.accent, title: tr("Check the code style"),
+                           message: tr("Pint lists the files whose style differs from the project's rules (pint.json or the Laravel preset) and shows the change for each one. Checking never modifies files."))
         } else {
             HStack(alignment: .top, spacing: DeckMetrics.spacingL) {
                 fileList.frame(width: 340)
@@ -198,8 +198,8 @@ struct PintView: View {
 
     private var notInstalled: some View {
         VStack(alignment: .leading, spacing: DeckMetrics.spacingM) {
-            EmptyStateCard(symbol: "paintbrush.pointed", tint: .secondary, title: "Laravel Pint is not installed",
-                           message: "Install it as a development dependency, then rescan the project. TestDeck never runs this command on its own.")
+            EmptyStateCard(symbol: "paintbrush.pointed", tint: .secondary, title: tr("Laravel Pint is not installed"),
+                           message: tr("Install it as a development dependency, then rescan the project. TestDeck never runs this command on its own."))
             CommandLine("composer require laravel/pint --dev")
         }
     }
@@ -210,10 +210,10 @@ struct PintView: View {
 
     private var fileList: some View {
         VStack(alignment: .leading, spacing: DeckMetrics.spacingS) {
-            FilterField("Filter files or rules", text: $search)
+            FilterField(tr("Filter files or rules"), text: $search)
             List(selection: $selection) {
                 if !errors.isEmpty {
-                    Section("Could not be checked") {
+                    Section(tr("Could not be checked")) {
                         ForEach(errors) { e in
                             VStack(alignment: .leading, spacing: 2) {
                                 Label((e.path as NSString).lastPathComponent, systemImage: "xmark.octagon.fill")
@@ -224,7 +224,7 @@ struct PintView: View {
                         }
                     }
                 }
-                Section(issues.count == 1 ? "1 file to fix" : "\(issues.count) files to fix") {
+                Section(issues.count == 1 ? tr("1 file to fix") : tr("{1} files to fix", "\(issues.count)")) {
                     ForEach(filteredIssues) { issue in
                         StyleIssueRow(issue: issue).tag(issue.path)
                     }
@@ -255,7 +255,7 @@ struct PintView: View {
                 if let diff = issue.diff {
                     DiffTextView(diff: diff)
                 } else {
-                    Text("No diff available for this file.").foregroundStyle(.secondary)
+                    Text(tr("No diff available for this file.")).foregroundStyle(.secondary)
                     Spacer()
                 }
                 HStack {
@@ -263,15 +263,15 @@ struct PintView: View {
                     Button {
                         confirmFix = FixRequest(files: [issue], all: false)
                     } label: {
-                        Label("Fix This File…", systemImage: "wand.and.stars")
+                        Label(tr("Fix This File…"), systemImage: "wand.and.stars")
                     }
                     .buttonStyle(.deckOutline(accent: .orange))
                     .disabled(session.pintRun?.isActive == true)
                 }
             }
         } else {
-            EmptyStateCard(symbol: "doc.text.magnifyingglass", tint: .secondary, title: "Select a file",
-                           message: "The change Pint would make appears here.")
+            EmptyStateCard(symbol: "doc.text.magnifyingglass", tint: .secondary, title: tr("Select a file"),
+                           message: tr("The change Pint would make appears here."))
         }
     }
 
@@ -315,7 +315,7 @@ private struct StyleIssueRow: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.head)
-            Text(issue.fixers.count == 1 ? "1 rule" : "\(issue.fixers.count) rules")
+            Text(issue.fixers.count == 1 ? tr("1 rule") : tr("{1} rules", "\(issue.fixers.count)"))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
@@ -460,10 +460,10 @@ private struct FixConfirmationSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DeckMetrics.spacingM) {
-            Label(request.files.count == 1 ? "Fix \((request.files[0].path as NSString).lastPathComponent)?" : "Fix \(request.files.count) files?",
+            Label(request.files.count == 1 ? tr("Fix {1}?", "\((request.files[0].path as NSString).lastPathComponent)") : tr("Fix {1} files?", "\(request.files.count)"),
                   systemImage: "wand.and.stars")
                 .font(.title3.weight(.semibold))
-            Text("Pint rewrites these files with the changes shown in the Quality page. The code's behaviour does not change, only its formatting. To review or undo the changes later, commit or stash your work first.")
+            Text(tr("Pint rewrites these files with the changes shown in the Quality page. The code's behaviour does not change, only its formatting. To review or undo the changes later, commit or stash your work first."))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             List(request.files) { file in
@@ -479,9 +479,9 @@ private struct FixConfirmationSheet: View {
             .deckCard()
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel, action: onCancel)
+                Button(tr("Cancel"), role: .cancel, action: onCancel)
                     .keyboardShortcut(.cancelAction)
-                Button(request.files.count == 1 ? "Fix File" : "Fix \(request.files.count) Files", action: onFix)
+                Button(request.files.count == 1 ? tr("Fix File") : tr("Fix {1} Files", "\(request.files.count)"), action: onFix)
                     .keyboardShortcut(.defaultAction)
                     .tint(.orange)
                     .buttonStyle(.borderedProminent)
@@ -536,7 +536,7 @@ struct CommandLine: View {
                 Image(systemName: "doc.on.doc")
             }
             .buttonStyle(.deckIcon())
-            .help("Copy")
+            .help(tr("Copy"))
         }
         .padding(.horizontal, DeckMetrics.spacingM)
         .padding(.vertical, DeckMetrics.spacingS)
@@ -568,10 +568,10 @@ struct QualityFileHeader: View {
                     catch { appState.show(.error, error.localizedDescription) }
                 }
             } label: {
-                Label("Open in Editor", systemImage: "arrow.up.forward.app")
+                Label(tr("Open in Editor"), systemImage: "arrow.up.forward.app")
             }
             .buttonStyle(.deckOutline())
-            .help(line.map { "Open at line \($0)" } ?? "Open the file")
+            .help(line.map { tr("Open at line {1}", "\($0)") } ?? tr("Open the file"))
         }
     }
 }

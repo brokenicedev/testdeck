@@ -5,7 +5,7 @@ import TestDeckKit
 
 enum E2EFormat {
     static func duration(_ ms: Double) -> String {
-        ms < 1000 ? "\(Int(ms)) ms" : String(format: "%.1f s", ms / 1000)
+        ms < 1000 ? tr("{1} ms", "\(Int(ms))") : String(format: "%.1f s", ms / 1000)
     }
 }
 
@@ -31,7 +31,7 @@ struct E2EStrip: View {
         VStack(alignment: .leading, spacing: DeckMetrics.spacingS) {
             HStack(spacing: DeckMetrics.spacingM) {
                 Image(systemName: "macwindow.and.cursorarrow").foregroundStyle(DeckStyle.accent)
-                Text("Cypress \(session.report?.framework(.cypress)?.installedVersion ?? "")").font(.callout.weight(.semibold))
+                Text(tr("Cypress {1}", "\(session.report?.framework(.cypress)?.installedVersion ?? "")")).font(.callout.weight(.semibold))
                 Divider().frame(height: 16)
                 appUnderTest
                 Divider().frame(height: 16)
@@ -43,12 +43,12 @@ struct E2EStrip: View {
                         catch { appState.show(.error, error.localizedDescription) }
                     }
                 } label: {
-                    Label("Open Cypress", systemImage: "macwindow")
+                    Label(tr("Open Cypress"), systemImage: "macwindow")
                 }
                 .buttonStyle(.deckOutline())
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(!session.hasCypressBinary)
-                .help("Open the interactive Cypress app (cypress open) to run and debug specs in a browser (⇧⌘O)")
+                .help(tr("Open the interactive Cypress app (cypress open) to run and debug specs in a browser (⇧⌘O)"))
             }
             .padding(.horizontal, DeckMetrics.spacingL)
             .padding(.vertical, DeckMetrics.spacingS)
@@ -57,7 +57,7 @@ struct E2EStrip: View {
                 if check.isSwapped, session.cypressRun?.isActive != true {
                     HStack(spacing: DeckMetrics.spacingM) {
                         NoticeBanner(tone: .warning, message: ".env is the Cypress one and the development file is in .env.backup: a Cypress run ended before restoring it (or one is running outside TestDeck).")
-                        Button("Restore .env") {
+                        Button(tr("Restore .env")) {
                             do { try session.restoreDevelopmentEnv() }
                             catch { appState.show(.error, error.localizedDescription) }
                         }
@@ -85,12 +85,12 @@ struct E2EStrip: View {
                         if session.nodeInstall == .running {
                             ProgressView().controlSize(.small)
                         } else {
-                            Text("Install Dependencies")
+                            Text(tr("Install Dependencies"))
                         }
                     }
                     .buttonStyle(.deckOutline(accent: DeckStyle.accent))
                     .disabled(session.nodeInstall == .running)
-                    .help("Runs \(manager.installCommand) in the project folder on this Mac")
+                    .help(tr("Runs {1} in the project folder on this Mac", "\(manager.installCommand)"))
                 }
             }
         }
@@ -114,18 +114,18 @@ struct E2EStrip: View {
                     Image(systemName: "arrow.clockwise")
                 }
                 .buttonStyle(.deckIcon())
-                .help("Check again")
+                .help(tr("Check again"))
             }
         } else {
-            Text("No baseUrl").font(.callout).foregroundStyle(.secondary)
+            Text(tr("No baseUrl")).font(.callout).foregroundStyle(.secondary)
         }
     }
 
     private var caption: String {
         switch session.baseURLState {
-        case .unknown, .checking: "checking…"
-        case .reachable(let status, _): "up (HTTP \(status))"
-        case .unreachable: "not reachable: start the app first"
+        case .unknown, .checking: tr("checking…")
+        case .reachable(let status, _): tr("up (HTTP {1})", "\(status)")
+        case .unreachable: tr("not reachable: start the app first")
         }
     }
 
@@ -134,15 +134,15 @@ struct E2EStrip: View {
         switch session.cypressEnvironment?.state {
         case .isolated(let db)?:
             Label {
-                Text("Specs reset **\(db)**").font(.callout)
+                Text(LocalizedStringKey(tr("Specs reset **{1}**", "\(db)"))).font(.callout)
             } icon: {
                 Image(systemName: "checkmark.shield.fill").foregroundStyle(.green)
             }
-            .help("During a Cypress run .env.cypress is switched in: the specs that reset the database use \(db), and the app at the base URL uses it until the run ends.")
+            .help(tr("During a Cypress run .env.cypress is switched in: the specs that reset the database use {1}, and the app at the base URL uses it until the run ends.", "\(db)"))
         case .notNeeded?, nil:
-            Text("No spec resets the database").font(.callout).foregroundStyle(.secondary)
+            Text(tr("No spec resets the database")).font(.callout).foregroundStyle(.secondary)
         default:
-            Label("Development database at risk", systemImage: "exclamationmark.shield.fill")
+            Label(tr("Development database at risk"), systemImage: "exclamationmark.shield.fill")
                 .font(.callout)
                 .foregroundStyle(.red)
         }
@@ -150,14 +150,16 @@ struct E2EStrip: View {
 
     static func riskMessage(_ state: CypressEnvironmentCheck.State, catalog: CypressCatalog) -> String {
         let count = catalog.specs.filter { catalog.databaseResetFiles.contains($0.file) }.count
-        let base = "\(count == 0 ? "The Cypress support file resets" : count == 1 ? "1 Cypress spec resets" : "\(count) Cypress specs reset") the database of the app at \(catalog.config.baseUrl ?? "the base URL")"
+        let app = catalog.config.baseUrl ?? tr("the base URL")
+        let base = count == 0 ? tr("The Cypress support file resets the database of the app at {1}", app)
+            : trCount(count, one: "{1} Cypress spec resets the database of the app at {2}", other: "{1} Cypress specs reset the database of the app at {2}", app)
         switch state {
         case .missingEnvFile:
-            return base + ", and there is no .env.cypress: they would wipe the development database. Create .env.cypress with a separate DB_DATABASE."
+            return base + tr(", and there is no .env.cypress: they would wipe the development database. Create .env.cypress with a separate DB_DATABASE.")
         case .sameDatabase(let db):
-            return base + ", and .env.cypress uses the same database as .env (\(db)). Give it a separate DB_DATABASE."
+            return base + tr(", and .env.cypress uses the same database as .env ({1}). Give it a separate DB_DATABASE.", "\(db)")
         case .swapNotWired:
-            return base + ", but nothing switches .env.cypress in: the support file must call cy.task('activateCypressEnvFile') in before() and 'activateLocalEnvFile' in after()."
+            return base + tr(", but nothing switches .env.cypress in: the support file must call cy.task('activateCypressEnvFile') in before() and 'activateLocalEnvFile' in after().")
         default:
             return base + "."
         }
@@ -183,14 +185,14 @@ struct E2ENodeInspector: View {
             HStack(spacing: 6) {
                 CountPill(results.filter { $0.status == .passed }.count, "passed", systemImage: "checkmark", color: .green)
                 CountPill(results.filter { $0.status == .failed }.count, "failed", systemImage: "xmark", color: .red)
-                CountPill(tests.count - results.count, "not run", systemImage: "circle", color: .gray)
+                CountPill(tests.count - results.count, tr("not run"), systemImage: "circle", color: .gray)
             }
             Button(action: onRun) {
-                Label(node.kind == .suite ? (isJS ? "Run All JS Tests" : "Run All E2E Specs") : "Run with \(runner)", systemImage: "play.fill")
+                Label(node.kind == .suite ? (isJS ? tr("Run All JS Tests") : tr("Run All E2E Specs")) : tr("Run with {1}", "\(runner)"), systemImage: "play.fill")
             }
             .buttonStyle(.deckOutline())
             .disabled(session.isAnyRunActive || !canRun)
-            Text("\(runner) runs whole \(isJS ? "test" : "spec") files here: running a test or a describe runs every test of its file.")
+            Text(tr("{1} runs whole {2} files here: running a test or a describe runs every test of its file.", "\(runner)", "\(isJS ? "test" : "spec")"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -220,10 +222,10 @@ struct E2EInspector: View {
                 }
                 if let trace = outcome.trace, let onOpenTrace {
                     Button { onOpenTrace(trace) } label: {
-                        Label("Open Trace", systemImage: "film.stack")
+                        Label(tr("Open Trace"), systemImage: "film.stack")
                     }
                     .buttonStyle(.deckOutline(accent: DeckStyle.accent))
-                    .help("Open Playwright's trace viewer: every action, DOM snapshot, network request and console message of the failed attempt")
+                    .help(tr("Open Playwright's trace viewer: every action, DOM snapshot, network request and console message of the failed attempt"))
                 }
                 if let message = outcome.message {
                     Text(message)
@@ -244,7 +246,7 @@ struct E2EInspector: View {
                                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
                         }
                         .buttonStyle(.plain)
-                        .help("Open the screenshot")
+                        .help(tr("Open the screenshot"))
                     }
                 }
                 if let details = outcome.details {
@@ -254,7 +256,7 @@ struct E2EInspector: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let line = Self.specLine(outcome.details, file: outcome.file) {
-                    Button("Open \((outcome.file as NSString).lastPathComponent) at line \(line)") { onOpen(outcome.file, line) }
+                    Button(tr("Open {1} at line {2}", "\((outcome.file as NSString).lastPathComponent)", "\(line)")) { onOpen(outcome.file, line) }
                         .buttonStyle(.deckOutline())
                 }
             }
@@ -307,19 +309,19 @@ struct E2EDatabaseConfirmation: View {
             HStack(spacing: DeckMetrics.spacingM) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle).foregroundStyle(.orange)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("These specs can wipe the development database").font(.title3.weight(.semibold))
+                    Text(tr("These specs can wipe the development database")).font(.title3.weight(.semibold))
                     Text(pending.title).foregroundStyle(.secondary)
                 }
             }
             Text(reason).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(pending.resetting.prefix(8), id: \.self) { Text(($0 as NSString).lastPathComponent).font(.callout.monospaced()) }
-                if pending.resetting.count > 8 { Text("and \(pending.resetting.count - 8) more").font(.callout).foregroundStyle(.secondary) }
+                if pending.resetting.count > 8 { Text(tr("and {1} more", "\(pending.resetting.count - 8)")).font(.callout).foregroundStyle(.secondary) }
             }
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel, action: onCancel).keyboardShortcut(.cancelAction)
-                Button("Run Anyway", role: .destructive, action: onRun)
+                Button(tr("Cancel"), role: .cancel, action: onCancel).keyboardShortcut(.cancelAction)
+                Button(tr("Run Anyway"), role: .destructive, action: onRun)
             }
         }
         .padding(24)
@@ -328,10 +330,10 @@ struct E2EDatabaseConfirmation: View {
 
     private var reason: String {
         switch pending.risk {
-        case .missingEnvFile: "There is no .env.cypress, so they run against the database in .env."
+        case .missingEnvFile: tr("There is no .env.cypress, so they run against the database in .env.")
         case .sameDatabase(let db): ".env.cypress uses the same database as .env (\(db))."
         case .swapNotWired: ".env.cypress exists, but the support file never switches it in (activateCypressEnvFile)."
-        default: "TestDeck cannot confirm that they use a separate test database."
+        default: tr("TestDeck cannot confirm that they use a separate test database.")
         }
     }
 }

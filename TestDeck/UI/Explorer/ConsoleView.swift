@@ -10,16 +10,23 @@ struct ConsolePanel: View {
 
     enum StreamFilter: String, CaseIterable {
         case all = "All", stdout = "Output", stderr = "Errors"
+        var title: String {
+            switch self {
+            case .all: tr("All")
+            case .stdout: tr("Output")
+            case .stderr: tr("Errors")
+            }
+        }
     }
 
     var body: some View {
-        LogPanel(title: "Console", storageKey: "consolePanel", onClear: session.currentRun.map { run in { run.clearConsole() } }) {
+        LogPanel(title: tr("Console"), storageKey: "consolePanel", onClear: session.currentRun.map { run in { run.clearConsole() } }) {
             HStack(spacing: DeckMetrics.spacingS) {
                 if let run = session.currentRun {
                     RunStatusLabel(run: run)
                 }
-                Picker("Stream", selection: $stream) {
-                    ForEach(StreamFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                Picker(tr("Stream"), selection: $stream) {
+                    ForEach(StreamFilter.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -33,7 +40,7 @@ struct ConsolePanel: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(LogPanelStyle.secondary)
-                    .help("Show the raw output files in Finder")
+                    .help(tr("Show the raw output files in Finder"))
                 }
             }
         } content: {
@@ -41,7 +48,7 @@ struct ConsolePanel: View {
                 VStack(spacing: 0) {
                     CommandStrip(command: pw.commandLine)
                     ScrollView {
-                        Text(pw.output.isEmpty ? "Starting Playwright…" : pw.output)
+                        Text(pw.output.isEmpty ? tr("Starting Playwright…") : pw.output)
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(LogPanelStyle.foreground)
                             .textSelection(.enabled)
@@ -54,7 +61,7 @@ struct ConsolePanel: View {
                 VStack(spacing: 0) {
                     CommandStrip(command: js.commandLine)
                     ScrollView {
-                        Text(js.output.isEmpty ? "Starting \(js.framework.displayName)…" : ANSI.strip(js.output))
+                        Text(js.output.isEmpty ? tr("Starting {1}…", "\(js.framework.displayName)") : ANSI.strip(js.output))
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(LogPanelStyle.foreground)
                             .textSelection(.enabled)
@@ -67,7 +74,7 @@ struct ConsolePanel: View {
                 VStack(spacing: 0) {
                     CommandStrip(command: cypress.commandLine)
                     ScrollView {
-                        Text(cypress.output.isEmpty ? "Starting Cypress…" : cypress.output)
+                        Text(cypress.output.isEmpty ? tr("Starting Cypress…") : cypress.output)
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(LogPanelStyle.foreground)
                             .textSelection(.enabled)
@@ -82,7 +89,7 @@ struct ConsolePanel: View {
                     ConsoleText(run: run, stream: stream)
                 }
             } else {
-                Text("Run a test, a file or a suite to see its output here.")
+                Text(tr("Run a test, a file or a suite to see its output here."))
                     .font(.callout)
                     .foregroundStyle(LogPanelStyle.secondary)
                     .padding(DeckMetrics.rowPaddingH)
@@ -140,7 +147,7 @@ private struct CommandStrip: View {
                 .truncationMode(.middle)
                 .textSelection(.enabled)
             Spacer(minLength: 0)
-            Button(copied ? "Copied" : "Copy command") {
+            Button(copied ? tr("Copied") : tr("Copy command")) {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(command, forType: .string)
                 copied = true
@@ -166,7 +173,7 @@ private struct ConsoleText: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if run.totalLines > run.lines.count {
-                    Text("… \(run.totalLines - run.lines.count) earlier lines are in the output files.")
+                    Text(tr("… {1} earlier lines are in the output files.", "\(run.totalLines - run.lines.count)"))
                         .foregroundStyle(LogPanelStyle.secondary)
                 }
                 Text(attributed)
@@ -204,7 +211,7 @@ private struct ConsoleText: View {
             result += part
         }
         if lines.isEmpty {
-            var empty = AttributedString(run.isActive ? "Waiting for output…" : "No output.")
+            var empty = AttributedString(run.isActive ? tr("Waiting for output…") : tr("No output."))
             empty.foregroundColor = LogPanelStyle.secondary
             return empty
         }

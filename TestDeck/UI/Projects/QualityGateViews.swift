@@ -5,9 +5,9 @@ import TestDeckKit
 extension GateResult.Status {
     var title: String {
         switch self {
-        case .passed: "Passed"
-        case .failed: "Failed"
-        case .incomplete: "Incomplete"
+        case .passed: tr("Passed")
+        case .failed: tr("Failed")
+        case .incomplete: tr("Incomplete")
         }
     }
 
@@ -60,17 +60,17 @@ struct QualityGateCard: View {
                     .font(.title2)
                     .foregroundStyle(gate.status.color)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Quality Gate").font(.caption).foregroundStyle(.secondary)
+                    Text(tr("Quality Gate")).font(.caption).foregroundStyle(.secondary)
                     Text(gate.status.title).font(.headline).foregroundStyle(gate.status.color)
                 }
             }
             .frame(minWidth: 130, alignment: .leading)
-            .help(gate.status == .incomplete ? "Nothing failed, but some checks have no data yet" : "")
+            .help(gate.status == .incomplete ? tr("Nothing failed, but some checks have no data yet") : "")
 
             Divider().frame(height: 32)
 
             if gate.checks.isEmpty {
-                Text("No rules enabled").foregroundStyle(.secondary)
+                Text(tr("No rules enabled")).foregroundStyle(.secondary)
             } else {
                 FlowLayout(spacing: 6) {
                     ForEach(gate.checks) { GateCheckChip(check: $0) }
@@ -80,18 +80,18 @@ struct QualityGateCard: View {
             if let pipeline, pipeline.isActive {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("\(pipeline.name): step \((pipeline.steps.firstIndex { $0.status == .running } ?? 0) + 1) of \(pipeline.steps.count)")
+                    Text(tr("{1}: step {2} of {3}", "\(pipeline.name)", "\((pipeline.steps.firstIndex { $0.status == .running } ?? 0) + 1)", "\(pipeline.steps.count)"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             } else if let onPreCommit {
                 Button(action: onPreCommit) {
-                    Label("Pre-commit Check", systemImage: "play.fill")
+                    Label(tr("Pre-commit Check"), systemImage: "play.fill")
                 }
                 .buttonStyle(.deckOutline(accent: .green, compact: true))
-                .help("Pint, PHPStan and all the tests in a row, then the Quality Gate (Configurations page)")
+                .help(tr("Pint, PHPStan and all the tests in a row, then the Quality Gate (Configurations page)"))
             }
-            Button("Rules…", action: onEditRules)
+            Button(tr("Rules…"), action: onEditRules)
                 .buttonStyle(.deckOutline(compact: true))
         }
         .padding(.horizontal, DeckMetrics.spacingL)
@@ -122,10 +122,10 @@ struct GateBadge: View {
     let gate: GateResult
 
     var body: some View {
-        Label("Gate", systemImage: gate.status.symbol)
+        Label(tr("Gate"), systemImage: gate.status.symbol)
             .font(.caption2.weight(.semibold))
             .foregroundStyle(gate.status.color)
-            .help("Quality Gate \(gate.status.title.lowercased())" + (gate.failedChecks.isEmpty ? "" : ": " + gate.failedChecks.map(\.title).joined(separator: ", ")))
+            .help(tr("Quality Gate {1}", "\(gate.status.title.lowercased())") + (gate.failedChecks.isEmpty ? "" : ": " + gate.failedChecks.map(\.title).joined(separator: ", ")))
     }
 }
 
@@ -173,17 +173,17 @@ struct QualityGateRulesSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DeckMetrics.spacingL) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Quality Gate").font(.title2.weight(.bold))
-                Text("The gate is green when every rule below passes. Rules for tools the project does not have are skipped.")
+                Text(tr("Quality Gate")).font(.title2.weight(.bold))
+                Text(tr("The gate is green when every rule below passes. Rules for tools the project does not have are skipped."))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             Form {
-                Section("Tests") {
-                    Toggle("No failing tests in the last full run", isOn: $rules.noFailingTests)
+                Section(tr("Tests")) {
+                    Toggle(tr("No failing tests in the last full run"), isOn: $rules.noFailingTests)
                     HStack {
-                        Toggle("Full run takes at most", isOn: Binding(get: { limitMinutes != nil },
+                        Toggle(tr("Full run takes at most"), isOn: Binding(get: { limitMinutes != nil },
                                                                      set: { limitMinutes = $0 ? (limitMinutes ?? 5) : nil }))
                         TextField("", value: Binding(get: { limitMinutes ?? 5 }, set: { limitMinutes = max($0, 0.1) }),
                                   format: .number.precision(.fractionLength(0...1)))
@@ -192,15 +192,15 @@ struct QualityGateRulesSheet: View {
                         Text("minutes").foregroundStyle(.secondary)
                     }
                     if let js = session.jsUnit {
-                        Toggle("No failing JS tests (latest \(js.framework.displayName) results)", isOn: $rules.noFailingJSTests)
+                        Toggle(tr("No failing JS tests (latest {1} results)", "\(js.framework.displayName)"), isOn: $rules.noFailingJSTests)
                     }
                     if session.cypress != nil || session.playwright != nil {
-                        Toggle("No failing E2E tests (latest \([session.cypress == nil ? nil : "Cypress", session.playwright == nil ? nil : "Playwright"].compactMap { $0 }.joined(separator: " and ")) results)", isOn: $rules.noFailingE2E)
+                        Toggle(tr("No failing E2E tests (latest {1} results)", "\([session.cypress == nil ? nil : "Cypress", session.playwright == nil ? nil : "Playwright"].compactMap { $0 }.joined(separator: tr(" and ")))"), isOn: $rules.noFailingE2E)
                     }
                 }
-                Section("Coverage") {
+                Section(tr("Coverage")) {
                     HStack {
-                        Toggle("Line coverage at least", isOn: Binding(get: { rules.minimumCoverage && threshold != nil },
+                        Toggle(tr("Line coverage at least"), isOn: Binding(get: { rules.minimumCoverage && threshold != nil },
                                                                      set: { on in
                                                                          rules.minimumCoverage = on
                                                                          if on, threshold == nil { threshold = 80 }
@@ -211,18 +211,18 @@ struct QualityGateRulesSheet: View {
                             .disabled(!rules.minimumCoverage || threshold == nil)
                         Text("%").foregroundStyle(.secondary)
                     }
-                    Toggle("Coverage not lower than the previous full run", isOn: $rules.coverageNotDropping)
-                    Text("Only full runs with coverage count: a partial run measures every untouched file at 0%. Same minimum as the Coverage page.")
+                    Toggle(tr("Coverage not lower than the previous full run"), isOn: $rules.coverageNotDropping)
+                    Text(tr("Only full runs with coverage count: a partial run measures every untouched file at 0%. Same minimum as the Coverage page."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 if session.hasPHPStan || session.hasPint {
-                    Section("Code quality") {
+                    Section(tr("Code quality")) {
                         if session.hasPHPStan {
-                            Toggle("No new PHPStan errors since the previous analysis", isOn: $rules.noNewPHPStanErrors)
+                            Toggle(tr("No new PHPStan errors since the previous analysis"), isOn: $rules.noNewPHPStanErrors)
                         }
                         if session.hasPint {
-                            Toggle("Pint finds nothing to fix", isOn: $rules.pintClean)
+                            Toggle(tr("Pint finds nothing to fix"), isOn: $rules.pintClean)
                         }
                     }
                 }
@@ -231,13 +231,13 @@ struct QualityGateRulesSheet: View {
             .scrollContentBackground(.hidden)
 
             HStack {
-                Button("Restore Defaults") {
+                Button(tr("Restore Defaults")) {
                     rules = .defaults
                     limitMinutes = nil
                 }
                 Spacer()
-                Button("Cancel", role: .cancel, action: onCancel).keyboardShortcut(.cancelAction)
-                Button("Save") {
+                Button(tr("Cancel"), role: .cancel, action: onCancel).keyboardShortcut(.cancelAction)
+                Button(tr("Save")) {
                     var r = rules
                     r.maxDurationSeconds = limitMinutes.map { $0 * 60 }
                     let t = rules.minimumCoverage ? threshold.map { $0 / 100 } : project.coverageThreshold

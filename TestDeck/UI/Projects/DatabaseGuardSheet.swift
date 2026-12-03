@@ -13,7 +13,7 @@ struct DatabaseGuardSheet: View {
     @State private var understood = false
 
     private var verdict: DatabaseGuard.Verdict { pending.verdict }
-    private var database: String { verdict.database ?? "the database" }
+    private var database: String { verdict.database ?? tr("the database") }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DeckMetrics.spacingL) {
@@ -22,10 +22,10 @@ struct DatabaseGuardSheet: View {
                     .font(.system(size: 30))
                     .foregroundStyle(.red)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("This run could change a database that is not a test database")
+                    Text(tr("This run could change a database that is not a test database"))
                         .font(.title3.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("Environment: \(pending.profile.name)")
+                    Text(tr("Environment: {1}", "\(pending.profile.name)"))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -36,43 +36,43 @@ struct DatabaseGuardSheet: View {
                 }
             }
 
-            SectionCard("Database the tests will use") {
+            SectionCard(tr("Database the tests will use")) {
                 ForEach(verdict.settings.filter { $0.value != nil }) { setting in
                     InfoRow(title: setting.key, value: setting.value ?? "", caption: setting.source, monospaced: true)
                 }
-                InfoRow(title: "Host", value: hostDescription)
+                InfoRow(title: tr("Host"), value: hostDescription)
             }
 
             if !verdict.destructiveTraits.isEmpty {
-                SectionCard("Tests that reset the database") {
-                    InfoRow(title: "Traits", value: verdict.destructiveTraits.joined(separator: ", "), monospaced: true)
-                    InfoRow(title: "Declared in", value: verdict.destructiveFiles.prefix(6).joined(separator: "\n")
-                            + (verdict.destructiveFiles.count > 6 ? "\n… \(verdict.destructiveFiles.count - 6) more" : ""),
+                SectionCard(tr("Tests that reset the database")) {
+                    InfoRow(title: tr("Traits"), value: verdict.destructiveTraits.joined(separator: ", "), monospaced: true)
+                    InfoRow(title: tr("Declared in"), value: verdict.destructiveFiles.prefix(6).joined(separator: "\n")
+                            + (verdict.destructiveFiles.count > 6 ? tr("\n… {1} more", "\(verdict.destructiveFiles.count - 6)") : ""),
                             monospaced: true)
                 }
             }
 
-            Text("To make it safe, set a dedicated test database in .env.testing or phpunit.xml (e.g. DB_DATABASE=\(database)_testing), or use SQLite in memory. Docker does not isolate the database on its own.")
+            Text(tr("To make it safe, set a dedicated test database in .env.testing or phpunit.xml (e.g. DB_DATABASE={1}_testing), or use SQLite in memory. Docker does not isolate the database on its own.", "\(database)"))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             Toggle(isOn: $understood) {
-                Text("I understand that these tests may modify or erase data in “\(database)”.")
+                Text(tr("I understand that these tests may modify or erase data in “{1}”.", "\(database)"))
             }
             .toggleStyle(.checkbox)
 
             HStack {
-                Text("TestDeck will not ask again while this configuration stays the same.")
+                Text(tr("TestDeck will not ask again while this configuration stays the same."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("Cancel", role: .cancel) {
+                Button(tr("Cancel"), role: .cancel) {
                     session.pendingConfirmation = nil
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
-                Button("Run Anyway", role: .destructive) {
+                Button(tr("Run Anyway"), role: .destructive) {
                     let pending = pending
                     dismiss()
                     Task {
@@ -92,10 +92,10 @@ struct DatabaseGuardSheet: View {
     private var hostDescription: String {
         switch verdict.hostKind {
         case .none: "File / in memory (SQLite)"
-        case .local: "This Mac"
-        case .container: "Docker service of the project"
-        case .privateNetwork: "Local network"
-        case .external: "External server"
+        case .local: tr("This Mac")
+        case .container: tr("Docker service of the project")
+        case .privateNetwork: tr("Local network")
+        case .external: tr("External server")
         }
     }
 }

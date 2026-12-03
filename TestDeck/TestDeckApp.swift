@@ -23,7 +23,7 @@ private struct CheckForUpdatesButton: View {
     @State private var updater = AppUpdater.shared
 
     var body: some View {
-        Button("Check for Updates…") { updater.checkForUpdates() }
+        Button(tr("Check for Updates…")) { updater.checkForUpdates() }
             .disabled(!updater.canCheckForUpdates)
     }
 }
@@ -41,15 +41,18 @@ struct TestDeckApp: App {
             MainWindowView()
                 .environment(appState)
                 .appThemed()
+                .environment(\.locale, appState.language.locale)
         }
         .defaultSize(width: 1200, height: 760)
         .commands {
+            // Reading the language refreshes the menu items when it changes.
+            let _ = appState.language
             SidebarCommands()
             CommandGroup(after: .appInfo) {
                 CheckForUpdatesButton()
             }
             CommandGroup(replacing: .newItem) {
-                Button("Add Project…") { appState.chooseAndAddProjects() }
+                Button(tr("Add Project…")) { appState.chooseAndAddProjects() }
                     .keyboardShortcut("o")
             }
             #if DEBUG
@@ -61,7 +64,10 @@ struct TestDeckApp: App {
 
         Settings {
             SettingsView()
+                .id(appState.language)
+                .environment(appState)
                 .appThemed()
+                .environment(\.locale, appState.language.locale)
         }
 
         #if DEBUG
@@ -81,7 +87,7 @@ private struct DesignGalleryMenuButton: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Design Gallery") { openWindow(id: Self.windowID) }
+        Button(tr("Design Gallery")) { openWindow(id: Self.windowID) }
             .keyboardShortcut("g", modifiers: [.command, .option, .shift])
     }
 }

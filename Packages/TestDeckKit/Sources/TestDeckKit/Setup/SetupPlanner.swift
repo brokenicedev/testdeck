@@ -1,3 +1,4 @@
+import DeckLocalization
 import Foundation
 
 /// Text edits of phpunit.xml that keep the file's own formatting and comments.
@@ -137,26 +138,26 @@ public enum SetupPlanner {
         // Added before `composer require`, which then regenerates the autoloader.
         if options.installFramework != nil, let composerText = try? String(contentsOf: root.appendingPathComponent("composer.json"), encoding: .utf8),
            !composerText.contains("\"Tests\\\\\""), let updated = ComposerJSONEditor.addTestsAutoload(composerText) {
-            actions.append(SetupAction(id: "autoload-tests", title: "Autoload the tests folder",
-                                       detail: "Maps the Tests\\ namespace to tests/ (autoload-dev), as Laravel projects already do: test base classes such as Tests\\TestCase need it.",
+            actions.append(SetupAction(id: "autoload-tests", title: tr("Autoload the tests folder"),
+                                       detail: tr("Maps the Tests\\ namespace to tests/ (autoload-dev), as Laravel projects already do: test base classes such as Tests\\TestCase need it."),
                                        kind: .writeFile(path: "composer.json", before: composerText, after: updated)))
         }
 
         switch options.installFramework {
         case .pest?:
-            actions.append(SetupAction(id: "install-pest", title: "Install Pest",
-                                       detail: "Composer picks the Pest version that matches this project's PHP and PHPUnit.",
+            actions.append(SetupAction(id: "install-pest", title: tr("Install Pest"),
+                                       detail: tr("Composer picks the Pest version that matches this project's PHP and PHPUnit."),
                                        kind: .command(["composer", "require", "pestphp/pest", "--dev", "--with-all-dependencies"])))
-            actions.append(SetupAction(id: "init-pest", title: "Initialize Pest",
-                                       detail: "Creates tests/Pest.php (and phpunit.xml with example tests if they are missing).",
+            actions.append(SetupAction(id: "init-pest", title: tr("Initialize Pest"),
+                                       detail: tr("Creates tests/Pest.php (and phpunit.xml with example tests if they are missing)."),
                                        kind: .command(["vendor/bin/pest", "--init"])))
         case .phpunit?:
-            actions.append(SetupAction(id: "install-phpunit", title: "Install PHPUnit",
-                                       detail: "Composer picks the PHPUnit version that matches this project's PHP.",
+            actions.append(SetupAction(id: "install-phpunit", title: tr("Install PHPUnit"),
+                                       detail: tr("Composer picks the PHPUnit version that matches this project's PHP."),
                                        kind: .command(["composer", "require", "--dev", "phpunit/phpunit"])))
             if report.phpunit == nil {
-                actions.append(SetupAction(id: "init-phpunit", title: "Create phpunit.xml",
-                                           detail: "PHPUnit's own generator asks no questions with defaults.",
+                actions.append(SetupAction(id: "init-phpunit", title: tr("Create phpunit.xml"),
+                                           detail: tr("PHPUnit's own generator asks no questions with defaults."),
                                            kind: .command(["vendor/bin/phpunit", "--generate-configuration"])))
             }
         case nil:
@@ -178,13 +179,13 @@ public enum SetupPlanner {
                 after = PHPUnitXMLEditor.ensureSource(after, directories: [report.isLaravel ? "app" : "src"])
             }
             if after != before {
-                actions.append(SetupAction(id: "phpunit-xml", title: "Update \(config.file)",
+                actions.append(SetupAction(id: "phpunit-xml", title: tr("Update {1}", "\(config.file)"),
                                            detail: databaseDetail(options),
                                            kind: .writeFile(path: config.file, before: before, after: after)))
             }
             if options.database == .dedicated {
-                actions.append(SetupAction(id: "create-db", title: "Create the database “\(options.dedicatedName)”",
-                                           detail: "TestDeck does not create databases. Create it once with your database tool, then run the migrations for tests (RefreshDatabase does it automatically).",
+                actions.append(SetupAction(id: "create-db", title: tr("Create the database “{1}”", "\(options.dedicatedName)"),
+                                           detail: tr("TestDeck does not create databases. Create it once with your database tool, then run the migrations for tests (RefreshDatabase does it automatically)."),
                                            kind: .manual("CREATE DATABASE \(options.dedicatedName);")))
             }
         }
@@ -195,8 +196,8 @@ public enum SetupPlanner {
             let path = "tests/Unit/TestDeckDiagnosticTest.php"
             let exists = FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path)
             if !exists {
-                actions.append(SetupAction(id: "diagnostic", title: "Add a diagnostic test",
-                                           detail: "A one-assertion test TestDeck runs to check the environment. Delete it whenever you like.",
+                actions.append(SetupAction(id: "diagnostic", title: tr("Add a diagnostic test"),
+                                           detail: tr("A one-assertion test TestDeck runs to check the environment. Delete it whenever you like."),
                                            kind: .writeFile(path: path, before: nil, after: diagnosticTest(runner))))
             }
         }
@@ -205,9 +206,9 @@ public enum SetupPlanner {
 
     static func databaseDetail(_ o: SetupOptions) -> String {
         switch o.database {
-        case .sqliteMemory: "Tests use SQLite in memory: fast, isolated, nothing to create. Migrations run in every test that uses RefreshDatabase."
-        case .dedicated: "Tests use the database “\(o.dedicatedName)” on the same server as development, never your development data."
-        case .keep: "Adds the code folder to measure for code coverage."
+        case .sqliteMemory: tr("Tests use SQLite in memory: fast, isolated, nothing to create. Migrations run in every test that uses RefreshDatabase.")
+        case .dedicated: tr("Tests use the database “{1}” on the same server as development, never your development data.", "\(o.dedicatedName)")
+        case .keep: tr("Adds the code folder to measure for code coverage.")
         }
     }
 

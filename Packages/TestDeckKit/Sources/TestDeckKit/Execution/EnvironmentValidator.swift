@@ -1,3 +1,4 @@
+import DeckLocalization
 import DeckProcess
 import Foundation
 
@@ -43,31 +44,31 @@ public enum EnvironmentValidator {
         // 1. Docker
         if profile.kind.usesDocker {
             guard let docker = dockerPath else {
-                add("docker", "Docker", .error, CommandBuilderError.dockerNotFound.localizedDescription)
+                add("docker", tr("Docker"), .error, CommandBuilderError.dockerNotFound.localizedDescription)
                 return finish()
             }
             let info = try? await ProcessRunner.capture(ProcessSpec(executable: docker, arguments: ["info", "--format", "{{.ServerVersion}}"],
                                                                     environment: baseEnvironment, timeout: .seconds(15)))
             guard let info, info.result.succeeded else {
-                add("docker", "Docker", .error, "The Docker daemon is not reachable. Start Docker Desktop or OrbStack.")
+                add("docker", tr("Docker"), .error, tr("The Docker daemon is not reachable. Start Docker Desktop or OrbStack."))
                 return finish()
             }
-            add("docker", "Docker", .ok, "Engine \(info.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines))")
+            add("docker", tr("Docker"), .ok, tr("Engine {1}", "\(info.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines))"))
 
             if profile.kind != .dockerContainer, let spec = try? builder.runningServices() {
                 let out = try? await ProcessRunner.capture(spec)
                 let running = out?.stdoutText.split(separator: "\n").map(String.init) ?? []
                 if out?.result.succeeded != true {
-                    add("service", "Service \(profile.service ?? "?")", .error, (out?.stderrText).flatMap { $0.isEmpty ? nil : $0 } ?? "docker compose ps failed.")
+                    add("service", tr("Service {1}", "\(profile.service ?? "?")"), .error, (out?.stderrText).flatMap { $0.isEmpty ? nil : $0 } ?? "docker compose ps failed.")
                     return finish()
                 }
                 guard let service = profile.service, running.contains(service) else {
                     let hint = profile.kind == .sail ? "./vendor/bin/sail up -d" : "docker compose up -d"
-                    add("service", "Service \(profile.service ?? "?")", .error,
-                        "Not running (running: \(running.isEmpty ? "none" : running.joined(separator: ", "))). Start it with: \(hint)")
+                    add("service", tr("Service {1}", "\(profile.service ?? "?")"), .error,
+                        tr("Not running (running: {1}). Start it with: {2}", "\(running.isEmpty ? tr("none") : running.joined(separator: ", "))", "\(hint)"))
                     return finish()
                 }
-                add("service", "Service \(service)", .ok, "Running")
+                add("service", tr("Service {1}", "\(service)"), .ok, tr("Running"))
             }
         }
 
@@ -81,7 +82,7 @@ public enum EnvironmentValidator {
         }
         guard let probe, probe.result.succeeded else {
             let reason = probe.map { $0.stderrText.isEmpty ? $0.stdoutText : $0.stderrText }?.trimmingCharacters(in: .whitespacesAndNewlines)
-            add("php", "PHP", .error, "PHP did not run\(reason.map { ": \($0)" } ?? ".")")
+            add("php", "PHP", .error, tr("PHP did not run{1}", "\(reason.map { ": \($0)" } ?? ".")"))
             return finish()
         }
         let lines = probe.stdoutText.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
@@ -89,14 +90,14 @@ public enum EnvironmentValidator {
         let extensions = Set((lines.count > 1 ? lines[1] : "").split(separator: ",").map(String.init))
         let ini = lines.count > 2 ? lines[2] : ""
         let phpLabel = profile.kind == .local ? (profile.phpBinary ?? "php") : "php in the container"
-        add("php", "PHP \(phpVersion ?? "?")", .ok, "\(phpLabel)\(ini.isEmpty ? "" : " · \(ini)")")
+        add("php", tr("PHP {1}", "\(phpVersion ?? "?")"), .ok, "\(phpLabel)\(ini.isEmpty ? "" : " · \(ini)")")
 
         // 3. Version required by composer.json
         if let required = report?.php?.constraint, let v = phpVersion.flatMap(SemanticVersion.init) {
             switch ComposerConstraint.isSatisfied(v, by: required) {
-            case true?: add("php-constraint", "Required PHP \(required)", .ok, "PHP \(phpVersion!) satisfies the project's requirement.")
-            case false?: add("php-constraint", "Required PHP \(required)", .error, "The project requires PHP \(required); this environment has \(phpVersion!).")
-            case nil: add("php-constraint", "Required PHP \(required)", .warning, "Could not interpret the constraint.")
+            case true?: add("php-constraint", tr("Required PHP {1}", "\(required)"), .ok, tr("PHP {1} satisfies the project's requirement.", "\(phpVersion!)"))
+            case false?: add("php-constraint", tr("Required PHP {1}", "\(required)"), .error, tr("The project requires PHP {1}; this environment has {2}.", "\(required)", "\(phpVersion!)"))
+            case nil: add("php-constraint", tr("Required PHP {1}", "\(required)"), .warning, tr("Could not interpret the constraint."))
             }
         }
 
@@ -104,14 +105,14 @@ public enum EnvironmentValidator {
         let requiredExtensions = requiredPHPExtensions(root: root)
         let missing = requiredExtensions.filter { !extensions.contains($0) }
         if !requiredExtensions.isEmpty {
-            add("extensions", "Required extensions", missing.isEmpty ? .ok : .error,
-                missing.isEmpty ? requiredExtensions.joined(separator: ", ") : "Missing: \(missing.joined(separator: ", "))")
+            add("extensions", tr("Required extensions"), missing.isEmpty ? .ok : .error,
+                missing.isEmpty ? requiredExtensions.joined(separator: ", ") : tr("Missing: {1}", "\(missing.joined(separator: ", "))"))
         }
 
         // 5. Coverage driver
         drivers = ["xdebug", "pcov"].filter(extensions.contains)
-        add("coverage", "Coverage driver", drivers.isEmpty ? .warning : .ok,
-            drivers.isEmpty ? "Neither Xdebug nor PCOV is loaded: tests run, code coverage is not available."
+        add("coverage", tr("Coverage driver"), drivers.isEmpty ? .warning : .ok,
+            drivers.isEmpty ? tr("Neither Xdebug nor PCOV is loaded: tests run, code coverage is not available.")
                 : drivers.map { $0 == "pcov" ? "PCOV" : "Xdebug" }.joined(separator: " and ") + " loaded")
 
         // 6. Test database for this profile (variables of the profile included)
@@ -119,9 +120,9 @@ public enum EnvironmentValidator {
             let verdict = DatabaseGuard.evaluate(report: report, profile: profile, root: root)
             let summary = [verdict.connection, verdict.database, verdict.host].compactMap { $0 }.joined(separator: " · ")
             switch verdict.level {
-            case .safe: add("database", "Test database", .ok, summary.isEmpty ? "Not set" : summary)
-            case .warning: add("database", "Test database", .warning, ([summary] + verdict.reasons).joined(separator: "\n"))
-            case .danger: add("database", "Test database", .error, ([summary] + verdict.reasons).joined(separator: "\n"))
+            case .safe: add("database", tr("Test database"), .ok, summary.isEmpty ? tr("Not set") : summary)
+            case .warning: add("database", tr("Test database"), .warning, ([summary] + verdict.reasons).joined(separator: "\n"))
+            case .danger: add("database", tr("Test database"), .error, ([summary] + verdict.reasons).joined(separator: "\n"))
             }
         }
 
@@ -136,7 +137,7 @@ public enum EnvironmentValidator {
             }
             add("runner", runner.kind.displayName, present ? .ok : .error,
                 present ? builder.mapPath(binary)
-                    : "\(builder.mapPath(binary)) not found\(profile.kind.usesDocker ? ": check the container path (path mapping) and that dependencies are installed" : ": run composer install").")
+                    : tr("{1} not found{2}.", "\(builder.mapPath(binary))", "\(profile.kind.usesDocker ? ": check the container path (path mapping) and that dependencies are installed" : ": run composer install")"))
         }
         return finish()
     }

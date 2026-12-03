@@ -15,13 +15,16 @@ struct MainWindowView: View {
 
     var body: some View {
         NavigationSplitView {
+            // A new language rebuilds the columns with the new strings (the selection stays).
             SidebarView(selection: $selection)
+                .id(appState.language)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 380)
                 .scrollContentBackground(.hidden)
                 .background(DeckStyle.current.glass ? Color.clear : DeckStyle.current.header)
                 .themedToolbar()
         } detail: {
             detail
+                .id(appState.language)
                 .toolbar {
                     if !appState.activeRuns.isEmpty {
                         ToolbarItem(placement: .automatic) {
@@ -81,10 +84,10 @@ struct MainWindowView: View {
                         Button {
                             selection = nil
                         } label: {
-                            Label("Close", systemImage: "xmark")
+                            Label(tr("Close"), systemImage: "xmark")
                         }
                         .keyboardShortcut("w", modifiers: [.command, .shift])
-                        .help("Close project (⇧⌘W)")
+                        .help(tr("Close project (⇧⌘W)"))
                     }
                     ToolbarItem(placement: .automatic) {
                         ProfileToolbarPicker(session: appState.session(for: project))
@@ -135,7 +138,7 @@ private struct ProfileToolbarPicker: View {
                 Label(current.name, systemImage: current.kind.usesDocker ? "shippingbox" : "terminal")
                     .labelStyle(.titleAndIcon)
             }
-            .help("Execution profile used to run tests")
+            .help(tr("Execution profile used to run tests"))
         }
     }
 }
@@ -154,7 +157,7 @@ private struct RunActivityToolbarItem: View {
             } label: {
                 label(only.project.name + " · " + only.activity.summary)
             }
-            .help("\(only.project.name): \(only.activity.summary). Click to open its tests.")
+            .help(tr("{1}: {2}. Click to open its tests.", "\(only.project.name)", "\(only.activity.summary)"))
         } else {
             Menu {
                 ForEach(active, id: \.project.id) { item in
@@ -163,7 +166,7 @@ private struct RunActivityToolbarItem: View {
                     }
                 }
             } label: {
-                label("\(active.count) projects running")
+                label(tr("{1} projects running", "\(active.count)"))
             }
         }
     }

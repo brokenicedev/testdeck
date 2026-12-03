@@ -27,9 +27,9 @@ struct TestInspectorView: View {
                 }
             } else {
                 ContentUnavailableView {
-                    Label("Select a test", systemImage: "sidebar.right")
+                    Label(tr("Select a test"), systemImage: "sidebar.right")
                 } description: {
-                    Text("Details, errors and stack traces of the selected test appear here.")
+                    Text(tr("Details, errors and stack traces of the selected test appear here."))
                 }
             }
         }
@@ -60,7 +60,7 @@ private struct TestDetail: View {
         location
         if outcomes.isEmpty {
             NoticeBanner(tone: .info, message: status == .queued || status == .running
-                         ? "Running…" : "Not run yet in this session. Run it to see its result here.")
+                         ? tr("Running…") : tr("Not run yet in this session. Run it to see its result here."))
         } else {
             if outcomes.count > 1 { datasets }
             if let current { OutcomeDetail(project: project, session: session, outcome: current) }
@@ -80,12 +80,12 @@ private struct TestDetail: View {
                 HeaderBadge(RunStatus(rawValue: status.rawValue)?.label ?? status.rawValue, systemImage: "circle.fill",
                             tint: RunStatus(rawValue: status.rawValue)?.color)
                 if let ms = current?.durationMs { HeaderBadge(Self.format(ms), systemImage: "clock") }
-                if let n = current?.assertions { HeaderBadge("\(n) assertion\(n == 1 ? "" : "s")", systemImage: "checkmark.seal") }
+                if let n = current?.assertions { HeaderBadge(trCount(n, one: "{1} assertion", other: "{1} assertions"), systemImage: "checkmark.seal") }
                 Spacer()
                 Button {
                     onRun(.tests([test]))
                 } label: {
-                    Label("Run", systemImage: "play.fill")
+                    Label(tr("Run"), systemImage: "play.fill")
                 }
                 .buttonStyle(.deckOutline(accent: .green, compact: true))
                 .disabled(session.isRunning || session.defaultProfile == nil)
@@ -94,7 +94,7 @@ private struct TestDetail: View {
     }
 
     private var location: some View {
-        SectionCard("Location") {
+        SectionCard(tr("Location")) {
             Button {
                 open(test.file, line: test.line)
             } label: {
@@ -109,22 +109,22 @@ private struct TestDetail: View {
                 }
             }
             .buttonStyle(.plain)
-            .help("Open in \(ExternalApps.preferredEditor?.name ?? "the editor")")
+            .help(tr("Open in {1}", "\(ExternalApps.preferredEditor?.name ?? tr("the editor"))"))
             .detailRow()
             if let cls = test.className {
-                InfoRow(title: "Class", value: cls, monospaced: true)
+                InfoRow(title: tr("Class"), value: cls, monospaced: true)
             }
             if !test.describePath.isEmpty {
-                InfoRow(title: "Describe", value: test.describePath.joined(separator: " → "))
+                InfoRow(title: tr("Describe"), value: test.describePath.joined(separator: " → "))
             }
             if !test.groups.isEmpty {
-                InfoRow(title: "Groups", value: test.groups.joined(separator: ", "))
+                InfoRow(title: tr("Groups"), value: test.groups.joined(separator: ", "))
             }
         }
     }
 
     private var datasets: some View {
-        SectionCard("Data sets") {
+        SectionCard(tr("Data sets")) {
             ForEach(outcomes) { o in
                 Button {
                     selectedCase = o.id
@@ -165,7 +165,16 @@ private struct OutcomeDetail: View {
     @State private var showVendorFrames = false
     @State private var copied: String?
 
-    enum DiffMode: String, CaseIterable { case diff = "Diff", expected = "Expected", actual = "Actual" }
+    enum DiffMode: String, CaseIterable {
+        case diff = "Diff", expected = "Expected", actual = "Actual"
+        var title: String {
+            switch self {
+            case .diff: tr("Diff")
+            case .expected: tr("Expected")
+            case .actual: tr("Actual")
+            }
+        }
+    }
 
     private var frames: [StackFrame] {
         StackTrace.frames(in: outcome.details ?? "", paths: session.pathMapper, localRoot: project.url)
@@ -173,7 +182,7 @@ private struct OutcomeDetail: View {
 
     var body: some View {
         if let message = outcome.message, !message.isEmpty {
-            SectionCard(outcome.status == .skipped || outcome.status == .incomplete ? "Reason" : "Message") {
+            SectionCard(outcome.status == .skipped || outcome.status == .incomplete ? tr("Reason") : tr("Message")) {
                 copyButton("message", message)
             } content: {
                 Text(message)
@@ -200,11 +209,11 @@ private struct OutcomeDetail: View {
             stack
         }
         HStack(spacing: DeckMetrics.spacingS) {
-            Button(copied == "markdown" ? "Copied" : "Copy as Markdown") {
+            Button(copied == "markdown" ? tr("Copied") : tr("Copy as Markdown")) {
                 copy(outcome.markdown(projectName: project.name), tag: "markdown")
             }
             if let details = outcome.details, !details.isEmpty {
-                Button(copied == "stack" ? "Copied" : "Copy Stack") { copy(details, tag: "stack") }
+                Button(copied == "stack" ? tr("Copied") : tr("Copy Stack")) { copy(details, tag: "stack") }
             }
         }
         .buttonStyle(.deckOutline(compact: true))
@@ -215,9 +224,9 @@ private struct OutcomeDetail: View {
     private func comparison(expected: String, actual: String) -> some View {
         let json = TextDiff.normalizedJSON(expected: expected, actual: actual)
         let (e, a) = json ?? (expected, actual)
-        return SectionCard(json == nil ? "Expected vs actual" : "Expected vs actual (JSON)") {
-            Picker("View", selection: $diffMode) {
-                ForEach(DiffMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        return SectionCard(json == nil ? tr("Expected vs actual") : tr("Expected vs actual (JSON)")) {
+            Picker(tr("View"), selection: $diffMode) {
+                ForEach(DiffMode.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -258,15 +267,15 @@ private struct OutcomeDetail: View {
         let all = frames
         let hidden = all.filter { !$0.isProjectCode }.count
         let shown = showVendorFrames ? all : all.filter(\.isProjectCode)
-        return SectionCard("Stack trace") {
+        return SectionCard(tr("Stack trace")) {
             if hidden > 0 {
-                Toggle("Vendor (\(hidden))", isOn: $showVendorFrames)
+                Toggle(tr("Vendor ({1})", "\(hidden)"), isOn: $showVendorFrames)
                     .toggleStyle(.checkbox)
                     .controlSize(.small)
             }
         } content: {
             if shown.isEmpty {
-                Text("Only vendor frames: enable Vendor to see them.")
+                Text(tr("Only vendor frames: enable Vendor to see them."))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .detailRow()
@@ -293,7 +302,7 @@ private struct OutcomeDetail: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(frame.localFile == nil)
-                .help(frame.localFile == nil ? "\(frame.reportedPath) is not available on this Mac" : "Open at line \(frame.line)")
+                .help(frame.localFile == nil ? tr("{1} is not available on this Mac", "\(frame.reportedPath)") : tr("Open at line {1}", "\(frame.line)"))
                 .detailRow()
             }
         }
@@ -308,7 +317,7 @@ private struct OutcomeDetail: View {
             Image(systemName: copied == tag ? "checkmark" : "doc.on.doc")
         }
         .buttonStyle(.deckIcon())
-        .help("Copy")
+        .help(tr("Copy"))
     }
 
     private func copy(_ text: String, tag: String) {
@@ -374,19 +383,19 @@ private struct GroupDetail: View {
             HStack(spacing: 6) {
                 CountPill(statuses.filter { $0 == .passed }.count, "passed", systemImage: "checkmark", color: .green)
                 CountPill(statuses.filter(\.isFailure).count, "failed", systemImage: "xmark", color: .red)
-                CountPill(statuses.filter { $0 == .notRun }.count, "not run", systemImage: "circle", color: .gray)
+                CountPill(statuses.filter { $0 == .notRun }.count, tr("not run"), systemImage: "circle", color: .gray)
                 Spacer()
                 Button {
                     onRun(node.runScope)
                 } label: {
-                    Label("Run \(tests.count)", systemImage: "play.fill")
+                    Label(tr("Run {1}", "\(tests.count)"), systemImage: "play.fill")
                 }
                 .buttonStyle(.deckOutline(accent: .green, compact: true))
                 .disabled(session.isRunning || session.defaultProfile == nil)
             }
         }
         if !failing.isEmpty {
-            SectionCard("Failing tests") {
+            SectionCard(tr("Failing tests")) {
                 ForEach(failing) { test in
                     Button {
                         if let id = nodeID(for: test) { onSelect(id) }

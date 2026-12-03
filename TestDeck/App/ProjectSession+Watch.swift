@@ -97,7 +97,7 @@ extension ProjectSession {
         guard isWatching else { return }
         if isRunning {
             pendingWatchChanges += changes
-            watchActivity = WatchActivity(kind: .queued, message: "Changes saved during the run: related tests run when it ends")
+            watchActivity = WatchActivity(kind: .queued, message: tr("Changes saved during the run: related tests run when it ends"))
             return
         }
         await runWatch(changes)

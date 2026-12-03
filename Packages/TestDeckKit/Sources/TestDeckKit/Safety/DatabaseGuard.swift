@@ -1,3 +1,4 @@
+import DeckLocalization
 import Foundation
 
 /// Checks the database tests would actually use before a run (spec §30).
@@ -55,7 +56,7 @@ public enum DatabaseGuard {
         let forced = Set(report.phpunit?.variables.filter(\.force).map(\.name) ?? [])
         func override(_ key: String, _ value: inout TestDatabase.Value?) {
             if let v = profile.environment[key], !forced.contains(key) {
-                value = .init(value: v, source: "profile \(profile.name)")
+                value = .init(value: v, source: tr("profile {1}", "\(profile.name)"))
             }
         }
         override("DB_CONNECTION", &db.connection)
@@ -64,7 +65,7 @@ public enum DatabaseGuard {
         override("DB_PORT", &db.port)
 
         var appEnv = report.phpunit?.environmentValue("APP_ENV").map { TestDatabase.Value(value: $0, source: report.phpunit?.file ?? "phpunit.xml") }
-        if let v = profile.environment["APP_ENV"], !forced.contains("APP_ENV") { appEnv = .init(value: v, source: "profile \(profile.name)") }
+        if let v = profile.environment["APP_ENV"], !forced.contains("APP_ENV") { appEnv = .init(value: v, source: tr("profile {1}", "\(profile.name)")) }
         if appEnv == nil, let v = EnvFile.load(root.appendingPathComponent(".env"))?["APP_ENV"] { appEnv = .init(value: v, source: ".env") }
 
         let (traits, traitFiles) = (usage ?? DatabaseUsage()).traits(forFiles: scopeFiles)
@@ -72,7 +73,7 @@ public enum DatabaseGuard {
         let isSQLite = db.connection?.value == "sqlite"
         let hostKind: Verdict.HostKind = isSQLite ? .none : classify(host: db.host?.value, composeServices: report.docker.services)
         let dbName = db.database?.value ?? "?"
-        let erase = destructive ? " Tests here use \(traits.joined(separator: ", ")): they drop or empty its tables." : ""
+        let erase = destructive ? tr(" Tests here use {1}: they drop or empty its tables.", "\(traits.joined(separator: ", "))") : ""
 
         var level = Verdict.Level.safe
         var reasons: [String] = []
@@ -82,26 +83,26 @@ public enum DatabaseGuard {
         }
 
         if db.sharesDevelopmentDatabase {
-            raise(.danger, "Tests would use your development database “\(dbName)” (same connection, name and host as .env).\(erase)")
+            raise(.danger, tr("Tests would use your development database “{1}” (same connection, name and host as .env).{2}", "\(dbName)", "\(erase)"))
         } else if db.database?.source == ".env" {
             raise(.warning,
-                  "The test database name “\(dbName)” comes from your development .env.\(destructive ? erase : "")")
+                  tr("The test database name “{1}” comes from your development .env.{2}", "\(dbName)", "\(destructive ? erase : "")"))
         }
         if let env = appEnv?.value.lowercased(), ["production", "prod"].contains(env) {
-            raise(.danger, "APP_ENV is “\(appEnv!.value)” for this run (\(appEnv!.source)).")
+            raise(.danger, tr("APP_ENV is “{1}” for this run ({2}).", "\(appEnv!.value)", "\(appEnv!.source)"))
         } else if destructive, let env = appEnv?.value, env.lowercased() != "testing" {
-            raise(.warning, "APP_ENV is “\(env)”, not “testing”, while tests reset the database.")
+            raise(.warning, tr("APP_ENV is “{1}”, not “testing”, while tests reset the database.", "\(env)"))
         }
         let lowered = dbName.lowercased()
         if ["prod", "production", "live"].contains(where: { word in lowered.split(whereSeparator: { !$0.isLetter }).contains { $0 == word } }) {
-            raise(.danger, "The database name “\(dbName)” looks like a production database.")
+            raise(.danger, tr("The database name “{1}” looks like a production database.", "\(dbName)"))
         }
         switch hostKind {
         case .external:
             raise(destructive ? .danger : .warning,
-                  "The database host “\(db.host?.value ?? "")” is not on this Mac nor a service of the project's Docker Compose.\(erase)")
+                  tr("The database host “{1}” is not on this Mac nor a service of the project's Docker Compose.{2}", "\(db.host?.value ?? "")", "\(erase)"))
         case .privateNetwork:
-            raise(.warning, "The database host “\(db.host?.value ?? "")” is on the local network, not on this Mac.\(erase)")
+            raise(.warning, tr("The database host “{1}” is on the local network, not on this Mac.{2}", "\(db.host?.value ?? "")", "\(erase)"))
         default:
             break
         }

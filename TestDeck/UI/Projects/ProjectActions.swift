@@ -18,9 +18,9 @@ enum NameEditTarget: Identifiable {
 
     var title: String {
         switch self {
-        case .renameProject: "Rename Project"
-        case .newGroup: "New Group"
-        case .renameGroup: "Rename Group"
+        case .renameProject: tr("Rename Project")
+        case .newGroup: tr("New Group")
+        case .renameGroup: tr("Rename Group")
         }
     }
 
@@ -58,15 +58,15 @@ struct NameSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(target.title).font(.headline)
-            TextField("Name", text: $name)
+            TextField(tr("Name"), text: $name)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 320)
                 .onSubmit(commit)
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
+                Button(tr("Cancel"), role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Save", action: commit)
+                Button(tr("Save"), action: commit)
                     .keyboardShortcut(.defaultAction)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
@@ -95,20 +95,20 @@ struct ProjectContextMenu: View {
     }
 
     var body: some View {
-        Button("Show in Finder") { ExternalApps.revealInFinder(project.url) }
+        Button(tr("Show in Finder")) { ExternalApps.revealInFinder(project.url) }
         if let terminal = ExternalApps.preferredTerminal {
-            Button("Open in \(terminal.name)") { open(with: terminal) }
+            Button(tr("Open in {1}", "\(terminal.name)")) { open(with: terminal) }
         }
         if let editor = ExternalApps.preferredEditor {
-            Button("Open in \(editor.name)") { open(with: editor) }
+            Button(tr("Open in {1}", "\(editor.name)")) { open(with: editor) }
         }
         Divider()
-        Button(project.isFavorite ? "Remove from Favorites" : "Add to Favorites") {
+        Button(project.isFavorite ? tr("Remove from Favorites") : tr("Add to Favorites")) {
             guard let id = project.id else { return }
             appState.perform { try $0.setFavorite(id, !project.isFavorite) }
         }
-        Menu("Move to Group") {
-            Button("No Group") { move(to: nil) }
+        Menu(tr("Move to Group")) {
+            Button(tr("No Group")) { move(to: nil) }
                 .disabled(project.groupId == nil)
             if !appState.library.groups.isEmpty { Divider() }
             ForEach(appState.library.groups) { group in
@@ -116,10 +116,10 @@ struct ProjectContextMenu: View {
                     .disabled(project.groupId == group.id)
             }
             Divider()
-            Button("New Group…") { nameEdit = .newGroup(moving: project) }
+            Button(tr("New Group…")) { nameEdit = .newGroup(moving: project) }
         }
-        Button("Rename…") { nameEdit = .renameProject(project) }
-        Menu("Color") {
+        Button(tr("Rename…")) { nameEdit = .renameProject(project) }
+        Menu(tr("Color")) {
             ForEach(ProjectAvatar.presets, id: \.hex) { preset in
                 Button {
                     setColor(preset.hex)
@@ -129,11 +129,11 @@ struct ProjectContextMenu: View {
                 .disabled(project.colorHex?.uppercased() == preset.hex)
             }
             Divider()
-            Button("Automatic") { setColor(nil) }
+            Button(tr("Automatic")) { setColor(nil) }
                 .disabled(project.colorHex == nil)
         }
         Divider()
-        Button("Remove from TestDeck…", role: .destructive) { removing = project }
+        Button(tr("Remove from TestDeck…"), role: .destructive) { removing = project }
     }
 
     private func move(to groupId: Int64?) {
@@ -144,7 +144,7 @@ struct ProjectContextMenu: View {
     private func open(with app: ExternalApp) {
         Task {
             do { try await ExternalApps.open(project.url, with: app) }
-            catch { appState.show(.error, "Could not open \(app.name): \(error.localizedDescription)") }
+            catch { appState.show(.error, tr("Could not open {1}: {2}", "\(app.name)", "\(error.localizedDescription)")) }
         }
     }
 }
@@ -156,16 +156,16 @@ extension View {
             NameSheet(target: target) { target.commit($0, in: appState) }
         }
         .confirmationDialog(
-            "Remove “\(removing.wrappedValue?.name ?? "")” from TestDeck?",
+            tr("Remove “{1}” from TestDeck?", "\(removing.wrappedValue?.name ?? "")"),
             isPresented: Binding(get: { removing.wrappedValue != nil }, set: { if !$0 { removing.wrappedValue = nil } }),
             presenting: removing.wrappedValue
         ) { project in
-            Button("Remove", role: .destructive) {
+            Button(tr("Remove"), role: .destructive) {
                 guard let id = project.id else { return }
                 appState.perform { try $0.removeProject(id) }
             }
         } message: { _ in
-            Text("The project folder and its files are not touched.")
+            Text(tr("The project folder and its files are not touched."))
         }
     }
 }

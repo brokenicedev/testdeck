@@ -20,7 +20,7 @@ struct InfoRow: View {
                     if let status {
                         Image(systemName: status ? "checkmark.circle.fill" : "xmark.circle.fill")
                             .foregroundStyle(status ? .green : .red)
-                            .accessibilityLabel(status ? "OK" : "Missing")
+                            .accessibilityLabel(status ? "OK" : tr("Missing"))
                     }
                     Text(value)
                         .font(monospaced ? .body.monospaced() : .body)
@@ -46,7 +46,7 @@ struct ProblemsSection: View {
     var body: some View {
         // Nothing at all when there are no problems: no "all good" banner.
         if !issues.isEmpty {
-            DetailSection("Problems", footer: "TestDeck never runs these commands on its own: copy them into your terminal.") {
+            DetailSection(tr("Problems"), footer: tr("TestDeck never runs these commands on its own: copy them into your terminal.")) {
                 Text("\(issues.count)")
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 7)
@@ -108,9 +108,9 @@ private struct IssueRow: View {
 
     private var label: String {
         switch issue.severity {
-        case .error: "Error"
-        case .warning: "Warning"
-        case .info: "Information"
+        case .error: tr("Error")
+        case .warning: tr("Warning")
+        case .info: tr("Information")
         }
     }
 }
@@ -136,7 +136,7 @@ struct CommandBox: View {
                     copied = false
                 }
             } label: {
-                Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                Label(copied ? tr("Copied") : tr("Copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
             }
             .buttonStyle(.deckOutline(compact: true))
         }
@@ -170,40 +170,40 @@ struct DiscoverySections: View {
     // MARK: Cards
 
     private var stack: some View {
-        DetailSection("Stack") {
-            InfoRow(title: "Project", value: projectType)
+        DetailSection(tr("Stack")) {
+            InfoRow(title: tr("Project"), value: projectType)
             if let php = report.php {
-                InfoRow(title: "PHP required", value: php.constraint ?? "Not declared",
-                        caption: php.platform.map { "Platform pinned to \($0)" })
-                InfoRow(title: "Composer packages", value: php.vendorInstalled ? "Installed" : "Not installed",
-                        caption: php.hasLock ? nil : "No composer.lock", status: php.vendorInstalled)
+                InfoRow(title: tr("PHP required"), value: php.constraint ?? tr("Not declared"),
+                        caption: php.platform.map { tr("Platform pinned to {1}", "\($0)") })
+                InfoRow(title: tr("Composer packages"), value: php.vendorInstalled ? tr("Installed") : tr("Not installed"),
+                        caption: php.hasLock ? nil : tr("No composer.lock"), status: php.vendorInstalled)
             }
             if let node = report.node {
-                InfoRow(title: "Package manager", value: node.packageManager.rawValue,
-                        caption: node.lockFiles.isEmpty ? "No lock file" : node.lockFiles.joined(separator: ", "))
+                InfoRow(title: tr("Package manager"), value: node.packageManager.rawValue,
+                        caption: node.lockFiles.isEmpty ? tr("No lock file") : node.lockFiles.joined(separator: ", "))
                 if node.engine != nil || node.pinnedVersion != nil {
-                    InfoRow(title: "Node.js", value: node.pinnedVersion ?? node.engine ?? "",
-                            caption: node.pinnedVersion != nil ? "From .nvmrc / .node-version" : "engines.node")
+                    InfoRow(title: tr("Node.js"), value: node.pinnedVersion ?? node.engine ?? "",
+                            caption: node.pinnedVersion != nil ? tr("From .nvmrc / .node-version") : "engines.node")
                 }
-                InfoRow(title: "Node packages", value: node.modulesInstalled ? "Installed" : "Not installed", status: node.modulesInstalled)
+                InfoRow(title: tr("Node packages"), value: node.modulesInstalled ? tr("Installed") : tr("Not installed"), status: node.modulesInstalled)
             }
         }
     }
 
     private var projectType: String {
-        if report.isLaravel { return "Laravel \(report.php?.laravelVersion ?? "")".trimmingCharacters(in: .whitespaces) }
+        if report.isLaravel { return tr("Laravel {1}", "\(report.php?.laravelVersion ?? "")").trimmingCharacters(in: .whitespaces) }
         switch (report.php != nil, report.node != nil) {
-        case (true, true): return "PHP + JavaScript"
+        case (true, true): return tr("PHP + JavaScript")
         case (true, false): return "PHP"
-        case (false, true): return "JavaScript"
-        default: return "Unknown"
+        case (false, true): return tr("JavaScript")
+        default: return tr("Unknown")
         }
     }
 
     private var testing: some View {
-        DetailSection("Test frameworks") {
+        DetailSection(tr("Test frameworks")) {
             if report.testingFrameworks.isEmpty {
-                Text("No test framework detected.").foregroundStyle(.secondary).detailRow()
+                Text(tr("No test framework detected.")).foregroundStyle(.secondary).detailRow()
             }
             ForEach(report.testingFrameworks) { framework in
                 frameworkRow(framework)
@@ -212,17 +212,17 @@ struct DiscoverySections: View {
     }
 
     private var quality: some View {
-        DetailSection("Code quality") {
+        DetailSection(tr("Code quality")) {
             ForEach(report.qualityTools) { tool in
                 frameworkRow(tool)
                 if tool.kind == (report.framework(.larastan) != nil ? .larastan : .phpstan), let run = phpstanRun {
-                    InfoRow(title: "Last analysis", value: analysisResult(run),
-                            caption: run.startedAt.formatted(.relative(presentation: .named)) + " · Quality page",
+                    InfoRow(title: tr("Last analysis"), value: analysisResult(run),
+                            caption: run.startedAt.formatted(.relative(presentation: .named).locale(Localization.locale)) + tr(" · Quality page"),
                             status: run.status == .clean ? true : (run.status == .failed ? false : nil))
                 }
                 if tool.kind == .pint, let check = pintCheck {
-                    InfoRow(title: "Last style check", value: styleResult(check),
-                            caption: check.startedAt.formatted(.relative(presentation: .named)) + " · Quality page",
+                    InfoRow(title: tr("Last style check"), value: styleResult(check),
+                            caption: check.startedAt.formatted(.relative(presentation: .named).locale(Localization.locale)) + tr(" · Quality page"),
                             status: check.status == .clean ? true : (check.status == .failed ? false : nil))
                 }
             }
@@ -231,22 +231,22 @@ struct DiscoverySections: View {
 
     private func analysisResult(_ run: QualityRun) -> String {
         switch run.status {
-        case .clean: return "No errors"
+        case .clean: return tr("No errors")
         case .issues:
-            var text = run.issueCount == 1 ? "1 error" : "\(run.issueCount) errors"
-            if let new = run.analysis?.comparison?.newCount, new > 0 { text += " (+\(new) new)" }
+            var text = run.issueCount == 1 ? tr("1 error") : tr("{1} errors", "\(run.issueCount)")
+            if let new = run.analysis?.comparison?.newCount, new > 0 { text += tr(" (+{1} new)", "\(new)") }
             return text
-        case .failed: return "Could not run"
-        case .cancelled: return "Stopped"
+        case .failed: return tr("Could not run")
+        case .cancelled: return tr("Stopped")
         }
     }
 
     private func styleResult(_ run: QualityRun) -> String {
         switch run.status {
-        case .clean: return "Code style OK"
-        case .issues: return run.issueCount == 1 ? "1 file to fix" : "\(run.issueCount) files to fix"
-        case .failed: return "Could not run"
-        case .cancelled: return "Stopped"
+        case .clean: return tr("Code style OK")
+        case .issues: return run.issueCount == 1 ? tr("1 file to fix") : tr("{1} files to fix", "\(run.issueCount)")
+        case .failed: return tr("Could not run")
+        case .cancelled: return tr("Stopped")
         }
     }
 
@@ -254,12 +254,12 @@ struct DiscoverySections: View {
         let caption = ([f.package] + f.configFiles).joined(separator: " · ")
         let installed = f.installedVersion != nil && (f.binary == nil || f.binaryPresent)
         return InfoRow(title: f.kind.displayName,
-                       value: f.installedVersion ?? (f.constraint.map { "\($0) (not installed)" } ?? "Not installed"),
+                       value: f.installedVersion ?? (f.constraint.map { tr("{1} (not installed)", "\($0)") } ?? tr("Not installed")),
                        caption: caption, status: installed)
     }
 
     private func suites(_ config: PHPUnitConfig) -> some View {
-        DetailSection("Test suites", footer: "From \(config.file)\(config.schemaVersion.map { " (schema \($0))" } ?? "").") {
+        DetailSection(tr("Test suites"), footer: tr("From {1}{2}.", "\(config.file)", "\(config.schemaVersion.map { " (schema \($0))" } ?? "")")) {
             ForEach(config.suites, id: \.name) { suite in
                 InfoRow(title: suite.name, value: (suite.directories + suite.files).joined(separator: "\n"), monospaced: true)
             }
@@ -267,38 +267,38 @@ struct DiscoverySections: View {
     }
 
     private func database(_ db: TestDatabase) -> some View {
-        DetailSection("Test database", footer: "Resolved like Laravel: phpunit.xml, then .env.testing, then .env. Verified again before every run.") {
-            InfoRow(title: "Connection", value: db.connection?.value ?? "Not set", caption: db.connection?.source)
-            InfoRow(title: "Database", value: db.database?.value ?? "Not set", caption: db.database?.source)
-            if let host = db.host { InfoRow(title: "Host", value: host.value, caption: host.source) }
-            if let port = db.port { InfoRow(title: "Port", value: port.value, caption: port.source) }
+        DetailSection(tr("Test database"), footer: tr("Resolved like Laravel: phpunit.xml, then .env.testing, then .env. Verified again before every run.")) {
+            InfoRow(title: tr("Connection"), value: db.connection?.value ?? tr("Not set"), caption: db.connection?.source)
+            InfoRow(title: tr("Database"), value: db.database?.value ?? tr("Not set"), caption: db.database?.source)
+            if let host = db.host { InfoRow(title: tr("Host"), value: host.value, caption: host.source) }
+            if let port = db.port { InfoRow(title: tr("Port"), value: port.value, caption: port.source) }
             if let dev = db.development.database {
-                InfoRow(title: "Development database", value: dev, caption: ".env\(db.development.host.map { " · \($0)" } ?? "")")
+                InfoRow(title: tr("Development database"), value: dev, caption: ".env\(db.development.host.map { " · \($0)" } ?? "")")
             }
         }
     }
 
     private var environment: some View {
-        DetailSection("Environment") {
-            InfoRow(title: "Env files", value: report.environment.envFiles.isEmpty ? "None" : report.environment.envFiles.joined(separator: ", "))
+        DetailSection(tr("Environment")) {
+            InfoRow(title: tr("Env files"), value: report.environment.envFiles.isEmpty ? tr("None") : report.environment.envFiles.joined(separator: ", "))
             if !report.docker.composeFiles.isEmpty {
                 InfoRow(title: "Docker Compose", value: report.docker.services.joined(separator: ", "),
                         caption: report.docker.composeFiles.joined(separator: ", "))
             }
             if report.docker.hasDockerfile {
-                InfoRow(title: "Dockerfile", value: "Present")
+                InfoRow(title: tr("Dockerfile"), value: tr("Present"))
             }
             if report.docker.sailDeclared {
-                InfoRow(title: "Laravel Sail", value: report.docker.sailInstalled ? "Available" : "Declared, not installed",
+                InfoRow(title: "Laravel Sail", value: report.docker.sailInstalled ? tr("Available") : tr("Declared, not installed"),
                         status: report.docker.sailInstalled)
             }
-            InfoRow(title: "Coverage driver", value: "Checked when validating an environment",
-                    caption: "Xdebug / PCOV depend on the PHP that runs the tests")
+            InfoRow(title: tr("Coverage driver"), value: tr("Checked when validating an environment"),
+                    caption: tr("Xdebug / PCOV depend on the PHP that runs the tests"))
         }
     }
 
     private var ci: some View {
-        DetailSection("CI/CD") {
+        DetailSection(tr("CI/CD")) {
             ForEach(report.ci, id: \.self) { config in
                 InfoRow(title: config.provider.rawValue, value: config.path, monospaced: true)
             }

@@ -1,3 +1,4 @@
+import DeckLocalization
 import Foundation
 
 /// What Watch Mode runs when files change.
@@ -12,15 +13,15 @@ public enum WatchStrategy: String, Sendable, Codable, CaseIterable, Identifiable
 
     public var title: String {
         switch self {
-        case .related: "Related tests"
-        case .all: "All tests"
+        case .related: tr("Related tests")
+        case .all: tr("All tests")
         }
     }
 
     public var detail: String {
         switch self {
-        case .related: "Changed test files and the tests that use the changed classes"
-        case .all: "Every test, on any change"
+        case .related: tr("Changed test files and the tests that use the changed classes")
+        case .all: tr("Every test, on any change")
         }
     }
 }
@@ -113,14 +114,14 @@ public enum WatchPlanner {
         let rescan = needsRescan(changed, catalog: catalog)
         let configuration = changed.filter { $0.kind == .configuration }.map(\.path)
         let names = paths.map { ($0 as NSString).lastPathComponent }
-        let label = names.count == 1 ? names[0] : "\(names.count) files"
+        let label = names.count == 1 ? names[0] : tr("{1} files", "\(names.count)")
 
         if strategy == .all {
-            return WatchDecision(rescan: rescan, scope: .all, summary: "\(label) → all tests", changed: paths)
+            return WatchDecision(rescan: rescan, scope: .all, summary: tr("{1} → all tests", "\(label)"), changed: paths)
         }
         if !configuration.isEmpty {
             let name = (configuration[0] as NSString).lastPathComponent
-            return WatchDecision(rescan: rescan, scope: nil, summary: "\(name) changed: it can affect every test",
+            return WatchDecision(rescan: rescan, scope: nil, summary: tr("{1} changed: it can affect every test", "\(name)"),
                                  affectsAllTests: true, changed: paths)
         }
 
@@ -134,7 +135,7 @@ public enum WatchPlanner {
         }
         // A change used by most tests (a base class, a helper) is like a configuration change.
         if files.count > 10, files.count * 2 > testFiles.count {
-            return WatchDecision(rescan: rescan, scope: nil, summary: "\(label) is used by \(files.count) of \(testFiles.count) test files",
+            return WatchDecision(rescan: rescan, scope: nil, summary: tr("{1} is used by {2} of {3} test files", "\(label)", "\(files.count)", "\(testFiles.count)"),
                                  affectsAllTests: true, changed: paths)
         }
         let tests = catalog.suites.flatMap(\.tests).filter { files.contains($0.file) }
@@ -144,8 +145,8 @@ public enum WatchPlanner {
             return WatchDecision(rescan: rescan, scope: nil, summary: "\(label): no related tests", changed: paths)
         }
         let scope: RunScope = files.count == 1 ? .path(files.first!) : .tests(unique)
-        let count = unique.count == 1 ? "1 test" : "\(unique.count) tests"
-        let where_ = files.count == 1 ? " in \((files.first! as NSString).lastPathComponent)" : " in \(files.count) files"
+        let count = unique.count == 1 ? tr("1 test") : tr("{1} tests", "\(unique.count)")
+        let where_ = files.count == 1 ? tr(" in {1}", "\((files.first! as NSString).lastPathComponent)") : tr(" in {1} files", "\(files.count)")
         return WatchDecision(rescan: rescan, scope: scope, summary: "\(label) → \(count)\(where_)", changed: paths)
     }
 

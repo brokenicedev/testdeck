@@ -94,7 +94,7 @@ extension ProjectSession {
             if state.stopRequested { break }
             if failed && configuration.stopOnFailure {
                 state.steps[index].status = .skipped
-                state.steps[index].detail = "A previous step failed"
+                state.steps[index].detail = tr("A previous step failed")
                 continue
             }
             state.steps[index].status = .running
@@ -111,7 +111,7 @@ extension ProjectSession {
             case .jsTests: (status, detail) = await runJSTestsStep(state, coverage: configuration.collectCoverage)
             }
             state.steps[index].status = state.stopRequested && status != .passed ? .skipped : status
-            state.steps[index].detail = state.stopRequested && status != .passed ? "Stopped" : detail
+            state.steps[index].detail = state.stopRequested && status != .passed ? tr("Stopped") : detail
             state.steps[index].duration = ContinuousClock.now - clock
             if status == .needsConfirmation { state.stopRequested = true }
             if status == .failed { failed = true }
@@ -119,7 +119,7 @@ extension ProjectSession {
         state.current = nil
         for i in state.steps.indices where state.steps[i].status == .pending {
             state.steps[i].status = .skipped
-            state.steps[i].detail = state.stopRequested ? "Stopped" : nil
+            state.steps[i].detail = state.stopRequested ? tr("Stopped") : nil
         }
         if state.stopRequested {
             state.phase = .stopped
@@ -149,9 +149,9 @@ extension ProjectSession {
             return (.failed, error.localizedDescription, nil)
         }
         if pendingConfirmation != nil {
-            return (.needsConfirmation, "The tests may reset a database: confirm on the Tests page, then run the pipeline again", nil)
+            return (.needsConfirmation, tr("The tests may reset a database: confirm on the Tests page, then run the pipeline again"), nil)
         }
-        guard let run = runs.last, run.id != before else { return (.failed, "The tests did not start", nil) }
+        guard let run = runs.last, run.id != before else { return (.failed, tr("The tests did not start"), nil) }
         state.current = { [weak self] in await self?.stop() }
         // Saved to the history right after it ends; give up waiting after a few seconds.
         var waitedAfterEnd = 0
@@ -160,63 +160,63 @@ extension ProjectSession {
             try? await Task.sleep(for: .milliseconds(200))
         }
         let record = try? historyStore?.runs(projectId: projectID).first { $0.id == run.id.uuidString }
-        guard let record else { return (.failed, "The run did not complete", nil) }
+        guard let record else { return (.failed, tr("The run did not complete"), nil) }
         switch record.status {
-        case .passed: return (.passed, "\(record.passed) passed", record)
-        case .failed: return (.failed, "\(record.failures) of \(record.total) failed", record)
+        case .passed: return (.passed, tr("{1} passed", "\(record.passed)"), record)
+        case .failed: return (.failed, tr("{1} of {2} failed", "\(record.failures)", "\(record.total)"), record)
         default: return (.failed, record.statusDetail ?? record.status.rawValue, record)
         }
     }
 
     private func runPintStep(_ state: PipelineRunState) async -> (PipelineRunState.StepStatus, String?) {
-        guard hasPint else { return (.skipped, "Pint is not installed") }
+        guard hasPint else { return (.skipped, tr("Pint is not installed")) }
         do { try await runPint(.check) } catch { return (.failed, error.localizedDescription) }
-        guard let run = pintRun else { return (.failed, "Pint did not start") }
+        guard let run = pintRun else { return (.failed, tr("Pint did not start")) }
         state.current = { [weak self] in await self?.stopPint() }
         while run.isActive { try? await Task.sleep(for: .milliseconds(200)) }
         switch run.phase {
-        case .finished(.clean): return (.passed, "Nothing to fix")
+        case .finished(.clean): return (.passed, tr("Nothing to fix"))
         case .finished(.issues):
             let n = run.report?.files.count ?? 0
-            return (.failed, n == 1 ? "1 file to fix" : "\(n) files to fix")
-        default: return (.failed, run.problem ?? "Pint did not complete")
+            return (.failed, n == 1 ? tr("1 file to fix") : tr("{1} files to fix", "\(n)"))
+        default: return (.failed, run.problem ?? tr("Pint did not complete"))
         }
     }
 
     private func runPHPStanStep(_ state: PipelineRunState) async -> (PipelineRunState.StepStatus, String?) {
-        guard hasPHPStan else { return (.skipped, "PHPStan is not installed") }
+        guard hasPHPStan else { return (.skipped, tr("PHPStan is not installed")) }
         do { try await runPHPStan() } catch { return (.failed, error.localizedDescription) }
-        guard let run = phpstanRun else { return (.failed, "PHPStan did not start") }
+        guard let run = phpstanRun else { return (.failed, tr("PHPStan did not start")) }
         state.current = { [weak self] in await self?.stopPHPStan() }
         while run.isActive { try? await Task.sleep(for: .milliseconds(200)) }
         guard case .finished(let status) = run.phase, let report = run.report else {
-            return (.failed, run.problem ?? "PHPStan did not complete")
+            return (.failed, run.problem ?? tr("PHPStan did not complete"))
         }
-        if status == .clean { return (.passed, "No errors") }
+        if status == .clean { return (.passed, tr("No errors")) }
         let n = report.issues.count
-        let text = "\(n) error\(n == 1 ? "" : "s")"
+        let text = trCount(n, one: "{1} error", other: "{1} errors")
         // Known errors (in the previous analysis too) do not fail the pipeline: the gate's rule.
         if let c = report.comparison {
-            return c.newCount == 0 ? (.passed, text + ", none new") : (.failed, text + ", \(c.newCount) new")
+            return c.newCount == 0 ? (.passed, text + tr(", none new")) : (.failed, text + tr(", {1} new", "\(c.newCount)"))
         }
         return (.failed, text)
     }
 
     private func runJSTestsStep(_ state: PipelineRunState, coverage: Bool) async -> (PipelineRunState.StepStatus, String?) {
-        guard let jsUnit else { return (.skipped, "No Vitest or Jest in this project") }
+        guard let jsUnit else { return (.skipped, tr("No Vitest or Jest in this project")) }
         let name = jsUnit.framework.displayName
-        do { try await runJSUnit(files: nil, title: "All \(name) tests", coverage: coverage) } catch { return (.failed, error.localizedDescription) }
-        guard let run = jsUnitRun else { return (.failed, "\(name) did not start") }
+        do { try await runJSUnit(files: nil, title: tr("All {1} tests", "\(name)"), coverage: coverage) } catch { return (.failed, error.localizedDescription) }
+        guard let run = jsUnitRun else { return (.failed, tr("{1} did not start", "\(name)")) }
         state.current = { [weak self] in await self?.stopJSUnit() }
         while run.isActive { try? await Task.sleep(for: .milliseconds(200)) }
         let passed = run.outcomes.filter { $0.status == .passed }.count
         let failed = run.outcomes.filter { $0.status == .failed }.count
         guard case .finished(let status) = run.phase else { return (.failed, nil) }
         switch status {
-        case .passed: return (.passed, "\(passed) passed")
-        case .failed: return (.failed, failed > 0 ? "\(failed) of \(run.outcomes.count) failed" : run.detail ?? "\(name) failed")
-        case .cancelled: return (.failed, "Stopped")
-        case .couldNotRun: return (.failed, run.detail ?? "\(name) could not run")
+        case .passed: return (.passed, tr("{1} passed", "\(passed)"))
+        case .failed: return (.failed, failed > 0 ? tr("{1} of {2} failed", "\(failed)", "\(run.outcomes.count)") : run.detail ?? tr("{1} failed", "\(name)"))
+        case .cancelled: return (.failed, tr("Stopped"))
+        case .couldNotRun: return (.failed, run.detail ?? tr("{1} could not run", "\(name)"))
         }
     }
 
@@ -249,9 +249,9 @@ extension ProjectSession {
         let lastLine = text.split(separator: "\n").last.map(String.init)
         switch outcome {
         case .completed(let code):
-            return code == 0 ? (.passed, nil) : (.failed, "Exit code \(code)" + (lastLine.map { ": \($0)" } ?? ""))
-        case .cancelled: return (.failed, "Stopped")
-        case .timedOut: return (.failed, "Did not finish within an hour")
+            return code == 0 ? (.passed, nil) : (.failed, tr("Exit code {1}", "\(code)") + (lastLine.map { ": \($0)" } ?? ""))
+        case .cancelled: return (.failed, tr("Stopped"))
+        case .timedOut: return (.failed, tr("Did not finish within an hour"))
         case .failedToRun(let reason): return (.failed, reason)
         }
     }
