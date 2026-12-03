@@ -5,11 +5,26 @@ import SwiftUI
 import TestDeckKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Starts Sparkle: the scheduled update checks run from here.
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Task { @MainActor in _ = AppUpdater.shared }
+    }
+
     /// No test process survives TestDeck (same rule as LaraDeck's quit cleanup).
     func applicationWillTerminate(_ notification: Notification) {
         // Test processes inside containers first (they need docker, which is still running).
         RemoteStops.shared.runAllSynchronously()
         ProcessRunner.terminateAllSynchronously()
+    }
+}
+
+/// "Check for Updates…" in the app menu (disabled while a check is running).
+private struct CheckForUpdatesButton: View {
+    @State private var updater = AppUpdater.shared
+
+    var body: some View {
+        Button("Check for Updates…") { updater.checkForUpdates() }
+            .disabled(!updater.canCheckForUpdates)
     }
 }
 
@@ -30,6 +45,9 @@ struct TestDeckApp: App {
         .defaultSize(width: 1200, height: 760)
         .commands {
             SidebarCommands()
+            CommandGroup(after: .appInfo) {
+                CheckForUpdatesButton()
+            }
             CommandGroup(replacing: .newItem) {
                 Button("Add Project…") { appState.chooseAndAddProjects() }
                     .keyboardShortcut("o")

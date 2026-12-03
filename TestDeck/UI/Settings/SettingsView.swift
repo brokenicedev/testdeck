@@ -11,7 +11,7 @@ struct SettingsView: View {
             ThemeSettingsView()
                 .tabItem { Label("Appearance", systemImage: "paintpalette") }
         }
-        .frame(width: 600, height: 420)
+        .frame(width: 600, height: 600)
     }
 }
 
@@ -21,6 +21,7 @@ struct GeneralSettingsView: View {
     @AppStorage(ExternalApps.terminalKey) private var terminal = ""
     @AppStorage(ProjectSession.keepRunsKey) private var keepRuns = 200
     @AppStorage(RunNotifier.enabledKey) private var notifyRuns = true
+    @State private var updater = AppUpdater.shared
     private let editors = ExternalApps.editors
     private let terminals = ExternalApps.terminals
 
@@ -53,6 +54,23 @@ struct GeneralSettingsView: View {
                 Text("History")
             } footer: {
                 Text("Older runs, their results and output files are deleted automatically.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Check for updates automatically", isOn: $updater.automaticallyChecksForUpdates)
+                LabeledContent("Version", value: updater.currentVersion)
+                HStack {
+                    Text(updater.lastCheck.map { "Last checked \($0.formatted(.relative(presentation: .named)))" } ?? "Not checked yet")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Check Now") { updater.checkForUpdates() }
+                        .disabled(!updater.canCheckForUpdates)
+                }
+            } header: {
+                Text("Updates")
+            } footer: {
+                Text("New versions are published on GitHub; TestDeck asks before installing them.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
