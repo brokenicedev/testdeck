@@ -36,6 +36,8 @@ final class AppState {
     /// Set after projects are added, so the window can select the new one.
     private(set) var lastAddedProjectID: Int64?
     @ObservationIgnored private var sessions: [Int64: ProjectSession] = [:]
+    /// Bumped when a session is created, so views listing the sessions' runs refresh.
+    private(set) var sessionsVersion = 0
     /// Projects with Watch Mode on (sidebar indicator).
     private(set) var watchingProjects: Set<Int64> = []
 
@@ -160,7 +162,24 @@ final class AppState {
             if on { self?.watchingProjects.insert(id) } else { self?.watchingProjects.remove(id) }
         }
         sessions[id] = session
+        // Not during the view update that asked for the session.
+        Task { @MainActor [weak self] in self?.sessionsVersion += 1 }
         return session
+    }
+
+    /// The session of a project, only if it was already opened (it never starts a scan).
+    func existingSession(_ id: Int64) -> ProjectSession? {
+        _ = sessionsVersion
+        return sessions[id]
+    }
+
+    /// Projects with a run in progress, in sidebar order.
+    var activeRuns: [(project: Project, activity: RunActivity)] {
+        _ = sessionsVersion
+        return library.projects.compactMap { project in
+            guard let id = project.id, let activity = sessions[id]?.activity else { return nil }
+            return (project, activity)
+        }
     }
 
     func setCoverageThreshold(_ project: Project, _ value: Double?) {

@@ -8,9 +8,11 @@ public enum CypressCommand {
 
     /// `specs` nil = every spec of the config. Cypress cannot run a single test without a
     /// plugin (@cypress/grep), so the smallest unit is a spec file.
-    public static func arguments(specs: [String]?, reporter: String, reportDirectory: String) -> [String] {
+    /// `supportFile`: TestDeck's support file that runs only the selected tests (`CypressOnly`).
+    public static func arguments(specs: [String]?, reporter: String, reportDirectory: String, supportFile: String? = nil) -> [String] {
         var args = ["run", "--reporter", reporter, "--reporter-options", "output=\(reportDirectory)"]
         if let specs, !specs.isEmpty { args += ["--spec", specs.joined(separator: ",")] }
+        if let supportFile { args += ["--config", "supportFile=\(supportFile)"] }
         return args
     }
 

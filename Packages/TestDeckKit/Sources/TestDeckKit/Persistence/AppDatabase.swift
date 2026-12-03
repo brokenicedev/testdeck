@@ -268,6 +268,19 @@ public final class AppDatabase: Sendable {
                 """)
         }
 
+        migrator.registerMigration("v12_full_configuration_runs") { db in
+            // Runs of a configuration that ran every test (one tests step on all tests, no
+            // filter) are full runs too: before, only "Run All" counted for the gate.
+            let narrowing = RunConfiguration.Step.narrowingOptions
+                .map { "command NOT LIKE '%\($0) %' AND command NOT LIKE '%\($0)=%'" }
+                .joined(separator: " AND ")
+            try db.execute(sql: """
+                UPDATE test_run SET isFullRun = 1
+                WHERE isFullRun = 0 AND configurationId IS NOT NULL AND scope = '{"all":{}}' AND instr(command, char(10)) = 0
+                  AND \(narrowing)
+                """)
+        }
+
         return migrator
     }
 }

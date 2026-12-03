@@ -29,6 +29,8 @@ final class CypressRunState: Identifiable {
     let commandLine: String
     let reportDirectory: URL
     var phase: Phase = .queued
+    /// Ids of the selected tests when the run filters its specs (nil = whole specs).
+    var only: Set<String>?
     var progress: CypressProgress?
     var detail: String?
     var duration: Duration?
@@ -103,7 +105,8 @@ extension ProjectSession {
 
     /// Latest status of a Cypress test; queued / running while a run covers its spec.
     func cypressStatus(_ test: DiscoveredTest) -> TestStatus {
-        if let run = cypressRun, run.isActive, run.specs?.contains(test.file) ?? true, !run.reported.contains(test.id) {
+        if let run = cypressRun, run.isActive, run.specs?.contains(test.file) ?? true, run.only?.contains(test.id) ?? true,
+           !run.reported.contains(test.id) {
             return runningCypressSpec == test.file ? .running : .queued
         }
         return cypressResults[test.id]?.testStatus ?? .notRun
@@ -143,7 +146,8 @@ extension ProjectSession {
     }
 
     /// Runs `specs` (nil = all) headless on this Mac, in the project's queue.
-    func runCypress(specs: [String]?, title: String) async throws {
+    /// `only`: run just these tests of the specs (TestDeck's support file skips the others).
+    func runCypress(specs: [String]?, title: String, only: [DiscoveredTest]? = nil) async throws {
         guard cypress != nil else { return }
         guard hasCypressBinary else { throw CypressError.notInstalled }
         guard cypressRun?.isActive != true else { return }
@@ -153,11 +157,19 @@ extension ProjectSession {
         let reporter = try CypressReporter.install(in: paths.runDirectory(id))
         var environment = await runtime.loginShellEnvironment()
         environment.merge(CypressCommand.environment) { _, new in new }
+        var supportFile: String?
+        if let only, let cypress {
+            supportFile = try CypressOnly.install(in: paths.runDirectory(id),
+                                                  projectSupport: CypressOnly.projectSupportFile(root: root, config: cypress.config)).path
+            environment.merge(CypressOnly.environment(only)) { _, new in new }
+        }
         let spec = ProcessSpec(executable: root.appendingPathComponent(CypressCommand.binary).path,
-                               arguments: CypressCommand.arguments(specs: specs, reporter: reporter.path, reportDirectory: reportDirectory.path),
+                               arguments: CypressCommand.arguments(specs: specs, reporter: reporter.path, reportDirectory: reportDirectory.path,
+                                                                   supportFile: supportFile),
                                environment: environment, workingDirectory: root.path, timeout: .seconds(7200),
                                terminationGrace: .seconds(5))
         let state = CypressRunState(id: id, title: title, specs: specs, commandLine: spec.commandLine, reportDirectory: reportDirectory)
+        state.only = only.map { Set($0.map(\.id)) }
         cypressRun = state
         let job = RunJob(id: id, resourceKey: "project-\(projectID)", steps: [RunJob.Step(role: .main, spec: spec)])
         await engine.submit(job) { [weak self] event in
@@ -189,7 +201,8 @@ extension ProjectSession {
     private func applyCypressEvents(_ events: [CypressReporter.Event], to state: CypressRunState) {
         guard let cypress, !events.isEmpty else { return }
         let results = events.compactMap(CypressReporter.result(of:))
-        for o in CypressResults.outcomes(results, catalog: cypress) {
+        // Tests the run skipped because they were not selected keep their last result.
+        for o in CypressResults.outcomes(results, catalog: cypress) where state.only?.contains(o.id) ?? true {
             cypressResults[o.id] = o
             state.reported.insert(o.id)
         }
@@ -202,6 +215,7 @@ extension ProjectSession {
         guard let cypress else { return [] }
         let outcomes = CypressResults.outcomes(CypressReporter.load(directory: state.reportDirectory), catalog: cypress,
                                                screenshots: screenshots)
+            .filter { state.only?.contains($0.id) ?? true }
         for o in outcomes { cypressResults[o.id] = o }
         state.reported.formUnion(outcomes.map(\.id))
         return outcomes

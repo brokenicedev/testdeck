@@ -94,7 +94,7 @@ struct TestExplorerView: View {
         .sheet(item: $pendingE2E) { pending in
             E2EDatabaseConfirmation(pending: pending, onCancel: { pendingE2E = nil }) {
                 pendingE2E = nil
-                startE2E(specs: pending.specs, confirmed: true)
+                startE2E(specs: pending.specs, only: pending.only, confirmed: true)
             }
         }
         .sheet(item: $newConfiguration) { c in
@@ -164,10 +164,22 @@ struct TestExplorerView: View {
             startJS(files: js.contains { $0.kind == .suite } ? nil : Array(Set(js.flatMap(\.tests).map(\.file))).sorted())
         }
         if !e2e.isEmpty {
-            startE2E(specs: e2e.contains { $0.kind == .suite } ? nil : Array(Set(e2e.flatMap(\.tests).map(\.file))).sorted())
+            if e2e.contains(where: { $0.kind == .suite }) {
+                startE2E(specs: nil)
+            } else {
+                let tests = Array(Set(e2e.flatMap(\.tests)))
+                startE2E(specs: Array(Set(tests.map(\.file))).sorted(),
+                         only: CypressOnly.selection(tests, in: nodes.flatMap(\.tests)))
+            }
         }
         if !pw.isEmpty {
-            startPlaywright(files: pw.contains { $0.kind == .suite } ? nil : Array(Set(pw.flatMap(\.tests).map(\.file))).sorted())
+            if pw.contains(where: { $0.kind == .suite }) {
+                startPlaywright(files: nil)
+            } else {
+                let tests = Array(Set(pw.flatMap(\.tests)))
+                startPlaywright(files: Array(Set(tests.map(\.file))).sorted(),
+                                only: CypressOnly.selection(tests, in: nodes.flatMap(\.tests)))
+            }
         }
     }
 
@@ -189,10 +201,11 @@ struct TestExplorerView: View {
         if session.playwright != nil, session.hasPlaywrightBinary { startPlaywright(files: nil) }
     }
 
-    private func startPlaywright(files: [String]?) {
-        let title = files.map { $0.count == 1 ? ($0[0] as NSString).lastPathComponent : "\($0.count) Playwright files" } ?? "All Playwright tests"
+    private func startPlaywright(files: [String]?, only: [DiscoveredTest]? = nil) {
+        let title = only.map(Self.testsTitle)
+            ?? files.map { $0.count == 1 ? ($0[0] as NSString).lastPathComponent : "\($0.count) Playwright files" } ?? "All Playwright tests"
         Task {
-            do { try await session.runPlaywright(files: files, title: title) }
+            do { try await session.runPlaywright(files: files, title: title, only: only) }
             catch { appState.show(.error, error.localizedDescription) }
         }
     }
@@ -207,14 +220,21 @@ struct TestExplorerView: View {
     }
 
     /// Cypress run, after the database confirmation when the specs could hit the dev database.
-    private func startE2E(specs: [String]?, confirmed: Bool = false) {
-        let title = specs.map { $0.count == 1 ? ($0[0] as NSString).lastPathComponent : "\($0.count) E2E specs" } ?? "All E2E specs"
+    /// "checkout › pays with card", or "3 tests".
+    private static func testsTitle(_ tests: [DiscoveredTest]) -> String {
+        guard tests.count == 1, let t = tests.first else { return "\(tests.count) tests" }
+        return (t.describePath + [t.name]).joined(separator: " › ")
+    }
+
+    private func startE2E(specs: [String]?, only: [DiscoveredTest]? = nil, confirmed: Bool = false) {
+        let title = only.map(Self.testsTitle)
+            ?? specs.map { $0.count == 1 ? ($0[0] as NSString).lastPathComponent : "\($0.count) E2E specs" } ?? "All E2E specs"
         if !confirmed, let risk = session.cypressRunRisk(specs) {
-            pendingE2E = E2EPendingRun(specs: specs, title: title, risk: risk, resetting: session.resettingSpecs(specs))
+            pendingE2E = E2EPendingRun(specs: specs, only: only, title: title, risk: risk, resetting: session.resettingSpecs(specs))
             return
         }
         Task {
-            do { try await session.runCypress(specs: specs, title: title) }
+            do { try await session.runCypress(specs: specs, title: title, only: only) }
             catch { appState.show(.error, error.localizedDescription) }
         }
     }

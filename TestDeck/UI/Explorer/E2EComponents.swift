@@ -13,6 +13,8 @@ enum E2EFormat {
 struct E2EPendingRun: Identifiable {
     let id = UUID()
     let specs: [String]?
+    /// Selected tests when only some tests of the specs run.
+    var only: [DiscoveredTest]? = nil
     let title: String
     let risk: CypressEnvironmentCheck.State
     let resetting: [String]

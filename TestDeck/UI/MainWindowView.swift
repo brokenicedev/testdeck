@@ -22,6 +22,16 @@ struct MainWindowView: View {
                 .themedToolbar()
         } detail: {
             detail
+                .toolbar {
+                    if !appState.activeRuns.isEmpty {
+                        ToolbarItem(placement: .automatic) {
+                            RunActivityToolbarItem { id in
+                                selection = id
+                                section = .tests
+                            }
+                        }
+                    }
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .safeAreaInset(edge: .top, spacing: 0) { banners }
                 .background { ThemeBackground(tint: selectedProject?.colorHex.map { Color(hex: $0) }) }
@@ -126,6 +136,45 @@ private struct ProfileToolbarPicker: View {
                     .labelStyle(.titleAndIcon)
             }
             .help("Execution profile used to run tests")
+        }
+    }
+}
+
+/// Toolbar: what is running, in any project (spinner, project, run, progress). A click opens
+/// the project's tests; with more projects running, a menu lists them.
+private struct RunActivityToolbarItem: View {
+    let open: (Int64) -> Void
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        let active = appState.activeRuns
+        if active.count == 1, let only = active.first {
+            Button {
+                if let id = only.project.id { open(id) }
+            } label: {
+                label(only.project.name + " · " + only.activity.summary)
+            }
+            .help("\(only.project.name): \(only.activity.summary). Click to open its tests.")
+        } else {
+            Menu {
+                ForEach(active, id: \.project.id) { item in
+                    Button(item.project.name + " · " + item.activity.summary) {
+                        if let id = item.project.id { open(id) }
+                    }
+                }
+            } label: {
+                label("\(active.count) projects running")
+            }
+        }
+    }
+
+    private func label(_ text: String) -> some View {
+        HStack(spacing: 6) {
+            ProgressView().controlSize(.small)
+            Text(text)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: 360, alignment: .leading)
         }
     }
 }

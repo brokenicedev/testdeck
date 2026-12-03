@@ -42,6 +42,20 @@ public struct RunConfiguration: Codable, Sendable, Identifiable, Hashable, Fetch
             self.command = command
         }
 
+        /// Runner options that leave tests out: a step using one is not a run of every test.
+        public static let narrowingOptions = ["--filter", "--exclude-filter", "--group", "--exclude-group", "--testsuite",
+                                              "--exclude-testsuite", "--covers", "--uses", "--test-suffix", "--dirty"]
+
+        /// A tests step that runs every test of the project (counts as a full run for the
+        /// Quality Gate and the dashboard, like "Run All").
+        public var runsEveryTest: Bool {
+            guard kind == .tests, scope == .all else { return false }
+            return !extraArguments.contains { arg in
+                // A path or a test name given as a plain argument also narrows the run.
+                !arg.hasPrefix("-") || Self.narrowingOptions.contains { arg == $0 || arg.hasPrefix($0 + "=") }
+            }
+        }
+
         private enum CodingKeys: String, CodingKey { case id, kind, name, scope, extraArguments, command }
 
         /// Steps saved before pipelines have no kind: they are test steps.

@@ -49,14 +49,16 @@ public struct RunRecord: Codable, Sendable, Identifiable, Hashable, FetchableRec
                 statusDetail: String? = nil, exitCode: Int? = nil, startedAt: Date, finishedAt: Date?, durationMs: Double?,
                 command: String, gitBranch: String? = nil, gitSha: String? = nil, gitDirty: Bool? = nil,
                 outcomes: [TestOutcome], outputDirectory: String? = nil,
-                configurationId: Int64? = nil, configurationName: String? = nil, scopeTitle: String? = nil, gate: GateResult? = nil) {
+                configurationId: Int64? = nil, configurationName: String? = nil, scopeTitle: String? = nil, gate: GateResult? = nil,
+                coversAllTests: Bool? = nil) {
         self.id = id
         self.projectId = projectId
         self.profileId = profileId
         self.profileName = profileName
         self.scope = scope
         self.scopeTitle = scopeTitle ?? scope.title
-        isFullRun = scope == .all && configurationId == nil
+        // Every test ran: "Run All", or a configuration whose tests step runs every test.
+        isFullRun = coversAllTests ?? (scope == .all && configurationId == nil)
         self.configurationId = configurationId
         self.configurationName = configurationName
         self.status = status

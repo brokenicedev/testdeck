@@ -24,6 +24,8 @@ final class TestRunState: Identifiable {
     /// Scope title, or the configuration's name.
     let title: String
     let configuration: RunConfiguration?
+    /// Every test of the project runs (Run All, or a configuration step on all tests): a full run.
+    let coversAllTests: Bool
     let collectsCoverage: Bool
     private(set) var coverage: CoverageReport?
     /// Why a run that asked for coverage produced none (shown outside the console too).
@@ -51,11 +53,12 @@ final class TestRunState: Identifiable {
     @ObservationIgnored private var nextLineID = 0
 
     init(id: UUID, scope: RunScope, title: String, profileName: String, commandLine: String, outputDirectory: URL,
-         matcher: ResultMatcher, plannedCount: Int, configuration: RunConfiguration? = nil, collectsCoverage: Bool = false) {
+         matcher: ResultMatcher, plannedCount: Int, configuration: RunConfiguration? = nil, collectsCoverage: Bool = false, coversAllTests: Bool = false) {
         processRoot = matcher.projectPath
         self.collectsCoverage = collectsCoverage
         self.title = title
         self.configuration = configuration
+        self.coversAllTests = coversAllTests
         self.id = id
         self.scope = scope
         self.profileName = profileName

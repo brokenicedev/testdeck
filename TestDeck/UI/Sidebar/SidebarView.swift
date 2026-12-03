@@ -118,7 +118,12 @@ struct ProjectRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            if let id = project.id, appState.watchingProjects.contains(id) {
+            if let id = project.id, let activity = appState.existingSession(id)?.activity {
+                Spacer(minLength: 0)
+                ProgressView()
+                    .controlSize(.small)
+                    .help(activity.summary)
+            } else if let id = project.id, appState.watchingProjects.contains(id) {
                 Spacer(minLength: 0)
                 Image(systemName: "eye.fill")
                     .font(.caption)

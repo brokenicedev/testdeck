@@ -33,6 +33,8 @@ final class PlaywrightRunState: Identifiable {
     var duration: Duration?
     /// Tests reported by this run so far.
     var reported: Set<String> = []
+    /// Ids of the selected tests when only some tests of the files run (nil = whole files).
+    var only: Set<String>?
     var events: [PlaywrightReporter.Event] = []
     var outcomes: [CypressOutcome] = []
     private(set) var output = ""
@@ -101,7 +103,8 @@ extension ProjectSession {
     }
 
     func playwrightStatus(_ test: DiscoveredTest) -> TestStatus {
-        if let run = playwrightRun, run.isActive, run.covers(test.file), !run.reported.contains(test.id) {
+        if let run = playwrightRun, run.isActive, run.covers(test.file), run.only?.contains(test.id) ?? true,
+           !run.reported.contains(test.id) {
             let path = test.file + " › " + (test.describePath + [test.name]).joined(separator: " › ")
             return run.phase == .running && run.current == path ? .running : .queued
         }
@@ -122,7 +125,8 @@ extension ProjectSession {
         return true
     }
 
-    func runPlaywright(files: [String]?, title: String) async throws {
+    /// `only`: run just these tests (Playwright's `file:line`).
+    func runPlaywright(files: [String]?, title: String, only: [DiscoveredTest]? = nil) async throws {
         guard playwright != nil else { return }
         guard hasPlaywrightBinary else { throw PlaywrightError.notInstalled }
         guard playwrightRun?.isActive != true else { return }
@@ -133,10 +137,12 @@ extension ProjectSession {
         var environment = await runtime.loginShellEnvironment()
         environment.merge(PlaywrightCommand.environment(resultsFile: resultsFile.path)) { _, new in new }
         let spec = ProcessSpec(executable: root.appendingPathComponent(PlaywrightCommand.binary).path,
-                               arguments: PlaywrightCommand.arguments(files: files, reporter: reporter.path),
+                               arguments: PlaywrightCommand.arguments(files: only.map(PlaywrightCommand.locations) ?? files,
+                                                                      reporter: reporter.path),
                                environment: environment, workingDirectory: root.path, timeout: .seconds(7200),
                                terminationGrace: .seconds(5))
         let state = PlaywrightRunState(id: id, title: title, files: files, commandLine: spec.commandLine, resultsFile: resultsFile)
+        state.only = only.map { Set($0.map(\.id)) }
         playwrightRun = state
         let job = RunJob(id: id, resourceKey: "project-\(projectID)", steps: [RunJob.Step(role: .main, spec: spec)])
         await engine.submit(job) { [weak self] event in

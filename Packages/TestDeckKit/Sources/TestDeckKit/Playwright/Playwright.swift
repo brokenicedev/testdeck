@@ -114,8 +114,14 @@ public enum PlaywrightCommand {
     public static let binary = "node_modules/.bin/playwright"
 
     /// `files` nil = every test. Traces are kept for failed tests, for the trace viewer.
+    /// `files`: paths, or `path:line` to run only the test (or describe) declared on that line.
     public static func arguments(files: [String]?, reporter: String) -> [String] {
         ["test", "--reporter=\(reporter),line", "--trace=retain-on-failure"] + (files ?? [])
+    }
+
+    /// `file:line` of each test (Playwright runs only the tests declared there).
+    public static func locations(_ tests: [DiscoveredTest]) -> [String] {
+        Array(Set(tests.map { "\($0.file):\($0.line)" })).sorted()
     }
 
     public static func environment(resultsFile: String) -> [String: String] {

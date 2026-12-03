@@ -460,7 +460,7 @@ final class ProjectSession {
         let run = TestRunState(id: id, scope: scope, title: title, profileName: profile.name,
                                commandLine: commands.joined(separator: "\n"), outputDirectory: directory,
                                matcher: matcher, plannedCount: planned.count, configuration: configuration,
-                               collectsCoverage: coverage)
+                               collectsCoverage: coverage, coversAllTests: plan.contains(where: \.runsEveryTest))
         run.onResults = { [weak self, weak run] results, over in
             self?.board.merge(results, runIsOver: over)
             if over, let run {
@@ -516,7 +516,7 @@ final class ProjectSession {
                                gitBranch: run.git?.branch, gitSha: run.git?.sha, gitDirty: run.git?.isDirty,
                                outcomes: outcomes, outputDirectory: run.outputDirectory.path,
                                configurationId: run.configuration?.id, configurationName: run.configuration?.name,
-                               scopeTitle: run.title)
+                               scopeTitle: run.title, coversAllTests: run.coversAllTests)
         if record.isFullRun, record.status != .cancelled, record.status != .couldNotRun {
             record.gate = qualityGate(lastFullRun: record, coverage: run.collectsCoverage ? run.coverage?.lineRate : nil)
         }
