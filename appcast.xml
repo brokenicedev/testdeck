@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>TestDeck</title>
+    <link>https://github.com/brokenicedev/testdeck/releases</link>
+    <description>TestDeck updates</description>
+    <language>en</language>
+    <item>
+      <title>0.1.0</title>
+      <pubDate>Thu, 03 Dec 2026 09:43:14 GMT</pubDate>
+      <sparkle:version>1</sparkle:version>
+      <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[<p>TestDeck 0.1.0 — first release: a native control center for the tests of your Laravel and PHP projects, part of the Deck suite.</p><p>Projects: add folders, see the stack, frameworks, environment and git branch; nothing in the project runs until you ask.</p><p>Test Explorer: PHPUnit and Pest tests found by reading the files, live results while they run, Run Failed, and an inspector with the diff, the stack trace and Open in Editor.</p><p>Environments: local PHP (Homebrew, Herd), Docker Compose and Sail, with a database safety check before every run.</p><p>History, Coverage (PCOV / Xdebug) and a Dashboard with trends, slowest and most failing tests.</p><p>Watch Mode reruns the tests affected by each change.</p><p>Code Quality: Laravel Pint and PHPStan / Larastan; Quality Gates and Pipelines such as a pre-commit check.</p><p>JavaScript: Vitest and Jest, with coverage.</p><p>E2E: Cypress and Playwright, with live progress, screenshots and the Playwright trace viewer.</p><p>Reports: export a run or a comparison of two runs as Markdown, HTML, JSON, CSV, JUnit XML or PDF.</p><p>Updates: TestDeck checks GitHub for new versions and asks before installing them.</p>]]></description>
+      <enclosure
+        url="https://github.com/brokenicedev/testdeck/releases/download/v0.1.0/TestDeck-0.1.0.dmg"
+        length="8143169"
+        type="application/octet-stream"
+        sparkle:edSignature="N1EEDFa4+dpV2yMRhECj5sv/tsl2thpx6EGPj7OyNZFZ6xMKa1GuPKyrdSrpivWAlcLiWK5pK/VwjY28W0E6DQ==" />
+    </item>
+  </channel>
+</rss>

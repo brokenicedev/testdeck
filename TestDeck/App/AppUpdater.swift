@@ -40,9 +40,12 @@ final class AppUpdater {
     private init() {
         controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
         canCheckForUpdates = controller.updater.canCheckForUpdates
-        observation = controller.updater.observe(\.canCheckForUpdates, options: [.new]) { [weak self] updater, _ in
-            let value = updater.canCheckForUpdates
-            Task { @MainActor in self?.canCheckForUpdates = value }
+        // KVO may call back on any thread: hop to the main actor (the updater is a singleton).
+        observation = controller.updater.observe(\.canCheckForUpdates, options: [.new]) { _, _ in
+            Task { @MainActor in
+                let shared = AppUpdater.shared
+                shared.canCheckForUpdates = shared.controller.updater.canCheckForUpdates
+            }
         }
     }
 

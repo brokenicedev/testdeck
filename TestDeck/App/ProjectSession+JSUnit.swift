@@ -208,7 +208,7 @@ extension ProjectSession {
                                     specs: run.files, startedAt: run.startedAt, durationMs: ms, status: status, detail: run.detail,
                                     gitBranch: git?.branch, gitSha: git?.sha, command: run.command, outcomes: outcomes))
             if let coverageReport {
-                try? coverageStore?.save(coverageReport, runId: run.id, projectId: projectId, driver: run.framework.rawValue,
+                _ = try? coverageStore?.save(coverageReport, runId: run.id, projectId: projectId, driver: run.framework.rawValue,
                                          language: "js")
             }
         }
