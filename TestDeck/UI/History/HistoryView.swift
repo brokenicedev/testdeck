@@ -192,6 +192,7 @@ private struct RunRow: View {
                     if run.failures > 0 { Text("\(run.failures) failed").foregroundStyle(.red) }
                     if run.skipped + run.incomplete > 0 { Text("\(run.skipped + run.incomplete) skipped").foregroundStyle(.secondary) }
                     Spacer()
+                    if let gate = run.gate { GateBadge(gate: gate) }
                     if let ms = run.durationMs { Text(String(format: "%.1fs", ms / 1000)).foregroundStyle(.secondary) }
                 }
                 .font(.caption.monospacedDigit())
@@ -247,6 +248,11 @@ private struct RunDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: DeckMetrics.spacingL) {
                 header
+                if let gate = run.gate {
+                    SectionCard("Quality Gate — \(gate.status.title)") {
+                        GateChecksList(gate: gate)
+                    }
+                }
                 if !regressions.isEmpty {
                     SectionCard("Regressions — passed in the previous run") {
                         ForEach(regressions) { OutcomeRow(outcome: $0, project: project) }

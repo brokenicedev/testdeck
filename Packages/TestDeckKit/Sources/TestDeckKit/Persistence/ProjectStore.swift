@@ -98,6 +98,10 @@ public struct ProjectStore: Sendable {
         try update(id) { $0.coverageThreshold = value.map { min(max($0, 0), 1) } }
     }
 
+    public func setGateRules(_ id: Int64, _ rules: QualityGateRules?) throws {
+        try update(id) { $0.gateRules = rules == .defaults ? nil : rules }
+    }
+
     public func markOpened(_ id: Int64, at date: Date = Date()) throws {
         try update(id) { $0.lastOpenedAt = date }
     }

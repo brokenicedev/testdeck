@@ -37,6 +37,8 @@ public struct RunRecord: Codable, Sendable, Identifiable, Hashable, FetchableRec
     /// Set when the run came from a saved configuration ("Run Again" runs it again).
     public var configurationId: Int64?
     public var configurationName: String?
+    /// The Quality Gate when this full run ended (nil for partial runs and older runs).
+    public var gate: GateResult?
 
     public static let databaseTableName = "test_run"
 
@@ -47,7 +49,7 @@ public struct RunRecord: Codable, Sendable, Identifiable, Hashable, FetchableRec
                 statusDetail: String? = nil, exitCode: Int? = nil, startedAt: Date, finishedAt: Date?, durationMs: Double?,
                 command: String, gitBranch: String? = nil, gitSha: String? = nil, gitDirty: Bool? = nil,
                 outcomes: [TestOutcome], outputDirectory: String? = nil,
-                configurationId: Int64? = nil, configurationName: String? = nil, scopeTitle: String? = nil) {
+                configurationId: Int64? = nil, configurationName: String? = nil, scopeTitle: String? = nil, gate: GateResult? = nil) {
         self.id = id
         self.projectId = projectId
         self.profileId = profileId
@@ -75,6 +77,7 @@ public struct RunRecord: Codable, Sendable, Identifiable, Hashable, FetchableRec
         incomplete = outcomes.filter { $0.status == .incomplete }.count
         risky = outcomes.filter { $0.status == .risky }.count
         self.outputDirectory = outputDirectory
+        self.gate = gate
     }
 
     public var failures: Int { failed + errored }

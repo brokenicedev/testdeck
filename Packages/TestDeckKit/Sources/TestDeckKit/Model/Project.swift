@@ -15,6 +15,8 @@ public struct Project: Codable, Sendable, Identifiable, Hashable, FetchableRecor
     public var lastOpenedAt: Date?
     /// Minimum line coverage (0…1); nil = no threshold.
     public var coverageThreshold: Double?
+    /// Quality Gate rules; nil = the defaults.
+    public var gateRules: QualityGateRules?
 
     public static let databaseTableName = "project"
 

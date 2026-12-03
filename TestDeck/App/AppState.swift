@@ -76,6 +76,12 @@ final class AppState {
             do {
                 for try await library in store.observeLibrary() {
                     self?.library = library
+                    // Sessions need the settings their runs are judged with.
+                    for (id, session) in self?.sessions ?? [:] {
+                        guard let p = library.project(id: id) else { continue }
+                        session.gateRules = p.gateRules ?? .defaults
+                        session.coverageThreshold = p.coverageThreshold
+                    }
                 }
             } catch {
                 self?.startupError = "Cannot read projects: \(error.localizedDescription)"
@@ -160,6 +166,11 @@ final class AppState {
     func setCoverageThreshold(_ project: Project, _ value: Double?) {
         guard let id = project.id else { return }
         perform { try $0.setCoverageThreshold(id, value) }
+    }
+
+    func setGateRules(_ project: Project, _ rules: QualityGateRules) {
+        guard let id = project.id else { return }
+        perform { try $0.setGateRules(id, rules) }
     }
 
     func markOpened(_ project: Project) {

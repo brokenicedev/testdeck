@@ -13,6 +13,7 @@ struct DashboardView: View {
     @State private var runs: [RunRecord] = []
     @State private var mostFailing: [FailingTest] = []
     @State private var regressions: Int?
+    @State private var editingGate = false
 
     private var dashboard: ProjectDashboard {
         ProjectDashboard.build(catalog: session.catalog, board: session.board, runs: runs, mostFailing: mostFailing,
@@ -26,6 +27,7 @@ struct DashboardView: View {
         let d = dashboard
         VStack(alignment: .leading, spacing: DeckMetrics.spacingL) {
             kpis(d)
+            QualityGateCard(gate: session.qualityGate(lastFullRun: runs.first(where: \.isFullRun))) { editingGate = true }
             if runs.isEmpty {
                 firstRunCard
             } else {
@@ -43,6 +45,13 @@ struct DashboardView: View {
             }
         }
         .task(id: "\(session.projectID)-\(session.currentRun?.finishedAt?.timeIntervalSince1970 ?? 0)") { await load() }
+        .sheet(isPresented: $editingGate) {
+            QualityGateRulesSheet(project: project, session: session) { rules, threshold in
+                editingGate = false
+                appState.setGateRules(project, rules)
+                if threshold != project.coverageThreshold { appState.setCoverageThreshold(project, threshold) }
+            } onCancel: { editingGate = false }
+        }
     }
 
     @ViewBuilder

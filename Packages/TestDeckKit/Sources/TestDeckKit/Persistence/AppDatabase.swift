@@ -218,6 +218,15 @@ public final class AppDatabase: Sendable {
             }
         }
 
+        migrator.registerMigration("v9_quality_gate") { db in
+            try db.alter(table: "project") { t in
+                t.add(column: "gateRules", .jsonText)            // QualityGateRules; nil = defaults
+            }
+            try db.alter(table: "test_run") { t in
+                t.add(column: "gate", .jsonText)                 // GateResult when a full run ended
+            }
+        }
+
         return migrator
     }
 }

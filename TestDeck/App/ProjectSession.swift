@@ -69,6 +69,12 @@ final class ProjectSession {
     @ObservationIgnored var changeBuffer: [String] = []
     @ObservationIgnored var changeDebounce: Task<Void, Never>?
 
+    // MARK: Quality Gate (ProjectSession+Gate.swift)
+
+    /// The project's rules and coverage threshold (kept in sync by AppState).
+    var gateRules: QualityGateRules
+    var coverageThreshold: Double?
+
     // MARK: Code quality (ProjectSession+Quality.swift)
 
     /// Pint run started in this session (running or last one).
@@ -155,6 +161,8 @@ final class ProjectSession {
         projectID = project.id ?? 0
         projectName = project.name
         root = project.url
+        gateRules = project.gateRules ?? .defaults
+        coverageThreshold = project.coverageThreshold
         watchStrategy = WatchStrategy(rawValue: UserDefaults.standard.string(forKey: "watchStrategy.\(projectID)") ?? "") ?? .related
         self.profileStore = profileStore
         self.historyStore = historyStore
@@ -446,13 +454,16 @@ final class ProjectSession {
         let (status, detail, exitCode) = RunRecord.status(from: run.status)
         let ms = run.duration.map { Double($0.components.seconds) * 1000 + Double($0.components.attoseconds) / 1e15 }
         let outcomes = run.results.outcomes
-        let record = RunRecord(id: run.id.uuidString, projectId: projectID, profileId: profile.id, profileName: profile.name,
+        var record = RunRecord(id: run.id.uuidString, projectId: projectID, profileId: profile.id, profileName: profile.name,
                                scope: run.scope, status: status, statusDetail: detail, exitCode: exitCode,
                                startedAt: run.startedAt, finishedAt: run.finishedAt, durationMs: ms, command: run.commandLine,
                                gitBranch: run.git?.branch, gitSha: run.git?.sha, gitDirty: run.git?.isDirty,
                                outcomes: outcomes, outputDirectory: run.outputDirectory.path,
                                configurationId: run.configuration?.id, configurationName: run.configuration?.name,
                                scopeTitle: run.title)
+        if record.isFullRun, record.status != .cancelled, record.status != .couldNotRun {
+            record.gate = qualityGate(lastFullRun: record, coverage: run.collectsCoverage ? run.coverage?.lineRate : nil)
+        }
         let keep = UserDefaults.standard.object(forKey: Self.keepRunsKey) as? Int ?? 200
         do {
             let removed = try historyStore.save(record, outcomes: outcomes, keepRuns: keep)
