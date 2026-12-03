@@ -646,6 +646,9 @@ private struct RunBar: View {
 
             status
             Spacer(minLength: 0)
+            if let source = lastRunReport {
+                ExportMenu(formats: ReportFormat.allCases, iconOnly: true, source: source)
+            }
         }
         .padding(.horizontal, DeckMetrics.spacingL)
         .padding(.vertical, DeckMetrics.spacingM)
@@ -654,6 +657,23 @@ private struct RunBar: View {
         // AppKit aborted inside the constraints pass. The status truncates before the buttons.
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .deckCard()
+    }
+
+    /// Export of the run the bar shows, once it ended.
+    private var lastRunReport: (() -> ReportSource?)? {
+        let session = session
+        if session.playwrightRunIsLatest, let run = session.playwrightRun {
+            return run.isActive ? nil : { session.report(forE2ERun: run.id).map(ReportSource.init) }
+        } else if session.jsUnitRunIsLatest, let run = session.jsUnitRun {
+            return run.isActive ? nil : { session.report(forE2ERun: run.id).map(ReportSource.init) }
+        } else if session.cypressRunIsLatest, let run = session.cypressRun {
+            return run.isActive ? nil : { session.report(forE2ERun: run.id).map(ReportSource.init) }
+        } else if let run = session.currentRun, !run.isActive {
+            return {
+                (try? session.historyStore?.run(id: run.id.uuidString)).flatMap { $0 }.map { ReportSource(session.report(for: $0)) }
+            }
+        }
+        return nil
     }
 
     private var canRunPHP: Bool { session.catalog?.runner != nil && session.defaultProfile != nil }

@@ -346,6 +346,10 @@ public struct E2EStore: Sendable {
         }
     }
 
+    public func run(id: String) throws -> E2ERun? {
+        try database.reader.read { db in try E2ERun.fetchOne(db, key: id) }
+    }
+
     /// Latest result of every test across runs (a spec run updates only its tests).
     public func latestOutcomes(projectId: Int64, framework: String = "cypress") throws -> [String: CypressOutcome] {
         var latest: [String: CypressOutcome] = [:]

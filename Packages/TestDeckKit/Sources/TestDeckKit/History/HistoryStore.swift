@@ -200,6 +200,10 @@ public struct HistoryStore: Sendable {
         }
     }
 
+    public func run(id: String) throws -> RunRecord? {
+        try database.reader.read { db in try RunRecord.fetchOne(db, key: id) }
+    }
+
     public func runs(projectId: Int64, filter: HistoryFilter = HistoryFilter()) throws -> [RunRecord] {
         try database.reader.read { db in
             var request = RunRecord.filter(RunRecord.Columns.projectId == projectId)

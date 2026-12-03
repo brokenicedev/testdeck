@@ -126,7 +126,7 @@ struct HistoryView: View {
     @ViewBuilder
     private var detail: some View {
         if let run = runs.first(where: { $0.id == selectedID }) {
-            RunDetailView(project: project, session: session, run: run,
+            RunDetailView(project: project, session: session, run: run, others: runs.filter { $0.id != run.id },
                           onDelete: { delete(run) })
                 .id(run.id)
         } else {
@@ -236,8 +236,11 @@ private struct RunDetailView: View {
     let project: Project
     let session: ProjectSession
     let run: RunRecord
+    /// The other runs of the History, to compare with.
+    let others: [RunRecord]
     let onDelete: () -> Void
     @Environment(AppState.self) private var appState
+    @State private var comparing = false
     @State private var outcomes: [TestOutcome] = []
     @State private var regressions: [TestOutcome] = []
     @State private var confirmDelete = false
@@ -269,6 +272,9 @@ private struct RunDetailView: View {
         }
         .deckCard()
         .task(id: run.id) { load() }
+        .sheet(isPresented: $comparing) {
+            CompareRunsSheet(session: session, head: run, candidates: others)
+        }
         .confirmationDialog("Delete this run?", isPresented: $confirmDelete) {
             Button("Delete", role: .destructive, action: onDelete)
         }
@@ -299,6 +305,15 @@ private struct RunDetailView: View {
                 }
                 .buttonStyle(.deckOutline(accent: .green, compact: true))
                 .disabled(session.isRunning || session.defaultProfile == nil)
+                Button {
+                    comparing = true
+                } label: {
+                    Label("Compare…", systemImage: "arrow.left.arrow.right")
+                }
+                .buttonStyle(.deckOutline(accent: .purple, compact: true))
+                .disabled(others.isEmpty)
+                .help("Compare this run with another run of the History")
+                ExportMenu(formats: ReportFormat.allCases) { ReportSource(session.report(for: run)) }
                 Menu {
                     if let dir = run.outputDirectory {
                         Button("Show Output Files") {
