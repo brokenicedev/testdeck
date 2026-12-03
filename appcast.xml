@@ -6,6 +6,19 @@
     <description>TestDeck updates</description>
     <language>en</language>
     <item>
+      <title>0.3.0</title>
+      <pubDate>Thu, 03 Dec 2026 13:31:52 GMT</pubDate>
+      <sparkle:version>3</sparkle:version>
+      <sparkle:shortVersionString>0.3.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[<p>TestDeck 0.3.0</p><p>Tags: group PHP, JavaScript and E2E tests under one tag (e.g. &quot;estimate&quot;). Right-click a folder, file, class or test › Tags. A tag on a folder or a file also covers the tests added later. Tags are saved in TestDeck, the project is not touched; rename, recolor or delete them in Tags › Manage Tags….</p><p>Run what you see: with a filter active (tag, search, suite, group or status) the green button becomes &quot;Run Filtered (N)&quot; and runs only the tests shown; a folder shown whole still runs as a folder.</p><p>Test tree: rows no longer overlap when opening or closing folders; ← and → open and close the selected folders.</p>]]></description>
+      <enclosure
+        url="https://github.com/brokenicedev/testdeck/releases/download/v0.3.0/TestDeck-0.3.0.dmg"
+        length="8403724"
+        type="application/octet-stream"
+        sparkle:edSignature="+cu8fUmeYkkNbtkLcrGw2UnuTkZOSOimhA2A0uz59vrT1KM/oMhuDgv9TrCWadEH9TgklBuX+FqjNr2kHFR2BQ==" />
+    </item>
+    <item>
       <title>0.2.0</title>
       <pubDate>Thu, 03 Dec 2026 11:02:13 GMT</pubDate>
       <sparkle:version>2</sparkle:version>
